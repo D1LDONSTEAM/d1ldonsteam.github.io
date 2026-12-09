@@ -1,0 +1,12 @@
+# Локальные бэкапы и служебные файлы агента
+backup/
+backup_v2/
+backup_v3/
+promo-video/
+.antigravity/
+GEMINI.md
+
+# Системные и временные файлы
+*.log
+.DS_Store
+Thumbs.db

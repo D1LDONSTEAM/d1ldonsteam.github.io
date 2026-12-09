@@ -14,7 +14,7 @@
 
   /* Тексты блоков «Статистика», «FACEIT», тикера и «Цели» в режиме паузы */
   var COPY = {
-    premierEyebrow: '02 / CS2 Premier · Сезон 4 · из прошлой жизни',
+    premierEyebrow: '02 / Premier и FACEIT · из прошлой жизни',
     premierNote:    'Цифры честные, но набраны в те времена, когда мы ещё играли вместе. CS2 Premier, Сезон 4, основной состав (4 игрока).',
     faceitNote:     'Тоже из прошлой жизни. FACEIT, Сезон 8.',
     tickerTag:      'СТАТУС',
@@ -72,22 +72,34 @@
     host.appendChild(box);
   }
 
+  function replaceText(node, text) {
+    if (!node) return;
+    if (node._decryptTimer) {
+      clearInterval(node._decryptTimer);
+      node._decryptTimer = null;
+    }
+    if (node.dataset && node.dataset.decrypting) node.dataset.decrypting = 'false';
+    if (node.hasAttribute('data-orig-text')) node.removeAttribute('data-orig-text');
+    node.textContent = text;
+  }
+
   function setText(sel, text) {
-    var n = document.querySelector(sel);
-    if (n) n.textContent = text;
+    replaceText(document.querySelector(sel), text);
   }
 
   function applyCopy() {
     setText('#stats .head .eyebrow', COPY.premierEyebrow);
-    setText('#stats .stat-note', COPY.premierNote);
-    setText('#faceit-stats .stat-note', COPY.faceitNote);
+    setText('#panel-premier .stat-note', COPY.premierNote);
+    setText('#panel-faceit .stat-note', COPY.faceitNote);
     setText('#road .head h2', COPY.goalsTitle);
 
     /* тикер: строка про цели на 2026 (её два экземпляра для бесшовной ленты) */
     document.querySelectorAll('.tick-item').forEach(function (item) {
       var tag = item.querySelector('.tag');
-      if (!tag || tag.textContent.trim() !== 'ЦЕЛЬ') return;
-      tag.textContent = COPY.tickerTag;
+      if (!tag) return;
+      var tagOrig = (tag.getAttribute('data-orig-text') || tag.textContent).trim();
+      if (tagOrig !== 'ЦЕЛЬ') return;
+      replaceText(tag, COPY.tickerTag);
       var last = item.lastChild;
       if (last && last.nodeType === 3) last.nodeValue = COPY.tickerText;
     });
@@ -114,10 +126,16 @@
     });
   }
 
-  function init() {
+  var staticApplied = false;
+
+  function applyStatic() {
+    if (staticApplied) return;
+    var badge = document.querySelector('.hero-badge');
+    var road = document.querySelector('#road');
+    if (!badge && !road) return;
+
     applyCopy();
     /* Плашка в hero */
-    var badge = document.querySelector('.hero-badge');
     if (badge) {
       var txt = badge.querySelector('.shiny-text');
       if (txt) txt.textContent = BADGE_TEXT;
@@ -130,14 +148,39 @@
       }
     }
 
-    /* Паутина: главный экран и карточки игроков */
+    /* Паутина: главный экран */
     addWeb(document.querySelector('.hero'), 'pause-web-hero');
-    document.querySelectorAll('.pcard').forEach(function (c) { addWeb(c, 'pause-web-card'); });
+    staticApplied = true;
+  }
+
+  function applyCardWebs() {
+    var cards = document.querySelectorAll('.pcard');
+    cards.forEach(function (c) { addWeb(c, 'pause-web-card'); });
+    return cards.length > 0;
+  }
+
+  function initCards() {
+    if (applyCardWebs()) return;
+    var stage = document.getElementById('stage');
+    if (!stage || typeof MutationObserver === 'undefined') return;
+    var mo = new MutationObserver(function () {
+      if (applyCardWebs()) mo.disconnect();
+    });
+    mo.observe(stage, { childList: true });
+  }
+
+  /* Применяем статические тексты и плашку сразу (до app.js и effects.js), чтобы не было гонки и мерцания */
+  if (document.body) {
+    applyStatic();
   }
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
+    document.addEventListener('DOMContentLoaded', function () {
+      applyStatic();
+      initCards();
+    });
   } else {
-    init();
+    applyStatic();
+    initCards();
   }
 })();

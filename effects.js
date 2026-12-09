@@ -28,9 +28,13 @@
   }
 
   // При штатной загрузке
-  window.addEventListener('load', function () {
+  if (document.readyState === 'complete') {
     setTimeout(hideLoader, 350);
-  });
+  } else {
+    window.addEventListener('load', function () {
+      setTimeout(hideLoader, 350);
+    });
+  }
 
   // Защитный таймер: максимум 1.5 секунды, сайт никогда не зависнет на чёрном экране
   setTimeout(hideLoader, 1500);
@@ -50,7 +54,8 @@
       audioCtx = new AC();
     }
     if (audioCtx && audioCtx.state === 'suspended') {
-      audioCtx.resume();
+      var res = audioCtx.resume();
+      if (res && res.catch) res.catch(function () {});
     }
     return audioCtx;
   }
@@ -96,9 +101,9 @@
 
   // Глобальный перехват кликов по интерактивным элементам для звука
   document.addEventListener('click', function (e) {
-    if (!sfxEnabled) return;
+    if (!sfxEnabled || !e.target || !e.target.closest) return;
     var t = e.target.closest('button, a, .car-tab, .map-filter-btn');
-    if (t) playUiClick(720, 0.04, 'sine');
+    if (t && t !== sfxBtn && !t.disabled) playUiClick(720, 0.04, 'sine');
   }, true);
 
   /* ==========================================================
@@ -109,11 +114,15 @@
 
     function decryptText(node, options) {
       if (!node) return;
-      var original = node.getAttribute('data-orig-text');
-      if (!original) {
+      var original;
+      if (node.dataset.decrypting === 'true') {
+        original = node.getAttribute('data-orig-text') || node.textContent.trim();
+      } else {
         original = node.textContent.trim();
+        if (!original) return;
         node.setAttribute('data-orig-text', original);
       }
+      if (!original) return;
 
       if (node._decryptTimer) {
         clearInterval(node._decryptTimer);
@@ -163,8 +172,10 @@
 
     // 2. Делегирование наведения: роли игроков (.pc-role), теги в титрах (.tag), номера карточек (.pc-num)
     document.addEventListener('mouseover', function (e) {
+      if (!e.target || !e.target.closest) return;
       var target = e.target.closest('.pc-role, .tick-item .tag, .pc-num');
-      if (target && target.dataset.decrypting !== 'true') {
+      if (!target || (e.relatedTarget && target.contains(e.relatedTarget))) return;
+      if (target.dataset.decrypting !== 'true') {
         decryptText(target, { speed: 22, maxSteps: 8 });
       }
     });
@@ -188,20 +199,31 @@
      4. SPOTLIGHT CARD (React Bits Inspired)
      ========================================================== */
   if (canHover && !LITE) {
-    var spotCards = document.querySelectorAll('.pcard, .stat-card, .result-card, .support-card, .about-panel, .about-card');
-    spotCards.forEach(function (card) {
-      card.addEventListener('pointermove', function (e) {
-        var rect = card.getBoundingClientRect();
-        var x = e.clientX - rect.left;
-        var y = e.clientY - rect.top;
-        card.style.setProperty('--spot-x', x.toFixed(1) + 'px');
-        card.style.setProperty('--spot-y', y.toFixed(1) + 'px');
-        card.style.setProperty('--spot-opacity', '1');
+    var SPOT_SEL = '.pcard, .stat-card, .result-card, .support-card, .about-panel, .about-card';
+    function bindSpotlight() {
+      document.querySelectorAll(SPOT_SEL).forEach(function (card) {
+        if (card._spotBound) return;
+        card._spotBound = true;
+        card.addEventListener('pointermove', function (e) {
+          if (e.pointerType === 'touch') return;
+          var rect = card.getBoundingClientRect();
+          var x = e.clientX - rect.left;
+          var y = e.clientY - rect.top;
+          card.style.setProperty('--spot-x', x.toFixed(1) + 'px');
+          card.style.setProperty('--spot-y', y.toFixed(1) + 'px');
+          card.style.setProperty('--spot-opacity', '1');
+        });
+        function clearSpot() {
+          card.style.setProperty('--spot-opacity', '0');
+        }
+        card.addEventListener('pointerleave', clearSpot);
+        card.addEventListener('pointercancel', clearSpot);
       });
-      card.addEventListener('pointerleave', function () {
-        card.style.setProperty('--spot-opacity', '0');
-      });
-    });
+    }
+    bindSpotlight();
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', bindSpotlight);
+    }
   }
 
   /* ==========================================================
@@ -212,10 +234,15 @@
 
     tiltCards.forEach(function (card) {
       card.style.transformStyle = 'preserve-3d';
-      card.style.transition = 'transform 0.35s cubic-bezier(.16,1,.3,1), border-color 0.3s';
+
+      card.addEventListener('mouseenter', function () {
+        card.style.transitionDelay = '0s';
+        card.style.transition = 'transform 0.2s cubic-bezier(.16,1,.3,1), border-color 0.3s, background 0.5s, opacity 0.8s';
+      });
 
       card.addEventListener('mousemove', function (e) {
         var rect = card.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
         var x = (e.clientX - rect.left) / rect.width - 0.5;
         var y = (e.clientY - rect.top) / rect.height - 0.5;
         card.style.transform = 'perspective(700px) rotateX(' + (-y * 9) + 'deg) rotateY(' + (x * 9) + 'deg) scale3d(1.018,1.018,1.018)';
@@ -228,7 +255,8 @@
       });
 
       card.addEventListener('mouseleave', function () {
-        card.style.transform = 'perspective(700px) rotateX(0deg) rotateY(0deg) scale3d(1,1,1)';
+        card.style.transition = 'transform 0.4s cubic-bezier(.16,1,.3,1), border-color 0.3s, background 0.5s, opacity 0.8s';
+        card.style.transform = '';
       });
     });
   }
@@ -241,6 +269,10 @@
 
     magnets.forEach(function (btn) {
       btn.addEventListener('mousemove', function (e) {
+        if (btn.disabled) {
+          btn.style.transform = '';
+          return;
+        }
         var rect = btn.getBoundingClientRect();
         var cx = rect.left + rect.width / 2;
         var cy = rect.top + rect.height / 2;
@@ -265,12 +297,14 @@
       if (need !== shown) {
         shown = need;
         topBtn.classList.toggle('is-visible', need);
+        if (!need) topBtn.style.transform = '';
       }
     }
     window.addEventListener('scroll', checkTop, { passive: true });
+    window.addEventListener('resize', checkTop);
     checkTop();
     topBtn.addEventListener('click', function () {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo({ top: 0, behavior: MOTION ? 'smooth' : 'auto' });
     });
   }
 
@@ -286,6 +320,7 @@
         var vh = window.innerHeight;
         parallaxNums.forEach(function (el) {
           var rect = el.getBoundingClientRect();
+          if (!rect.width && !rect.height) return;
           if (rect.bottom >= 0 && rect.top <= vh) {
             var center = rect.top + rect.height / 2;
             var offset = (center - vh / 2) / vh;

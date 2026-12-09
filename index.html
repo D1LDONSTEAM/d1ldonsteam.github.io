@@ -1,4 +1,4 @@
- <!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
@@ -40,10 +40,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=JetBrains+Mono:wght@400;500;700&family=Oswald:wght@500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=2.4">
-<link rel="stylesheet" href="theme.css?v=2.4">
-<link rel="stylesheet" href="enhancements.css?v=2.6">
-<link rel="stylesheet" href="pause.css?v=1.0">
+<link rel="stylesheet" href="style.css?v=2.5">
+<link rel="stylesheet" href="theme.css?v=2.6">
+<link rel="stylesheet" href="enhancements.css?v=2.8">
+<link rel="stylesheet" href="pause.css?v=1.1">
 </head>
 <body>
 
@@ -55,6 +55,7 @@
     <div class="loader-text">Загрузка</div>
   </div>
 </div>
+<script>setTimeout(function(){var l=document.getElementById('pageLoader');if(l)l.classList.add('is-hidden');},2200);</script>
 
 <div class="sky" aria-hidden="true">
   <canvas class="sky-plasma" id="plasmaCanvas"></canvas>
@@ -107,7 +108,7 @@
       <li>— Сезон: <b>Premier S4 · FACEIT S8</b></li>
       <li>— Состав: <b>5 игроков</b></li>
       <li>— Время: <b><span id="clock">--:--</span> MSK</b></li>
-      <li><a class="btn btn-ghost" href="https://t.me/DLST_Esport" target="_blank" rel="noopener">Contact us</a></li>
+      <li class="hm-online">— В сети: <b><i class="hm-dot" aria-hidden="true"></i><span id="onlineCount">–</span> / <span id="onlineTotal">5</span></b></li>
     </ul>
   </div>
 </section>
@@ -154,65 +155,67 @@
 <section id="stats">
   <div class="wrap">
     <div class="head reveal">
-      <span class="eyebrow">02 / CS2 Premier · Сезон 4</span>
+      <span class="eyebrow">02 / Premier и FACEIT</span>
       <h2>Статистика</h2>
-      
     </div>
-    <div class="stat-grid reveal-group">
-      <div class="stat-card reveal-item">
-        <div class="num" data-target="51" data-decimals="0" data-suffix="%">51%</div>
-        <div class="lbl">Средний Win rate</div>
-      </div>
-      <div class="stat-card reveal-item">
-        <div class="num" data-target="0.98" data-decimals="2">0.98</div>
-        <div class="lbl">Средний K/D</div>
-      </div>
-      <div class="stat-card reveal-item">
-        <div class="num" data-target="647" data-decimals="0">647</div>
-        <div class="lbl">Матчей сыграно</div>
-      </div>
-      <div class="stat-card reveal-item">
-        <div class="num" data-target="10063" data-decimals="0" data-grouped="true">10&nbsp;063</div>
-        <div class="lbl">Средний пик рейтинга</div>
-      </div>
-    </div>
-    <p class="stat-note">Данные — CS2 Premier, Сезон 4, весь основной состав.</p>
-  </div>
-</section>
 
-<section id="faceit-stats">
-  <div class="wrap">
-    <div class="head reveal">
-      <span class="eyebrow">03 / FACEIT · Сезон 8</span>
-      <h2>FACEIT</h2>
-      
+    <div class="stat-switch reveal" role="tablist" aria-label="Источник статистики">
+      <button type="button" role="tab" id="tab-premier" aria-controls="panel-premier" aria-selected="true" data-panel="premier">CS2 Premier · S4</button>
+      <button type="button" role="tab" id="tab-faceit" aria-controls="panel-faceit" aria-selected="false" tabindex="-1" data-panel="faceit">FACEIT · S8</button>
     </div>
-    <div class="stat-grid reveal-group">
-      <div class="stat-card reveal-item">
-        <div class="num" data-target="65.5" data-decimals="1" data-suffix="%">65.5%</div>
-        <div class="lbl">Средний Win rate</div>
+
+    <div class="stat-panels reveal-group">
+      <div class="stat-panel" id="panel-premier" role="tabpanel" aria-labelledby="tab-premier" data-panel="premier">
+        <div class="stat-grid">
+          <div class="stat-card reveal-item">
+            <div class="num" data-target="51" data-decimals="0" data-suffix="%">51%</div>
+            <div class="lbl">Средний Win rate</div>
+          </div>
+          <div class="stat-card reveal-item">
+            <div class="num" data-target="0.98" data-decimals="2">0.98</div>
+            <div class="lbl">Средний K/D</div>
+          </div>
+          <div class="stat-card reveal-item">
+            <div class="num" data-target="647" data-decimals="0">647</div>
+            <div class="lbl">Матчей сыграно</div>
+          </div>
+          <div class="stat-card reveal-item">
+            <div class="num" data-target="10063" data-decimals="0" data-grouped="true">10&nbsp;063</div>
+            <div class="lbl">Средний пик рейтинга</div>
+          </div>
+        </div>
+        <p class="stat-note">Данные — CS2 Premier, Сезон 4, весь основной состав.</p>
       </div>
-      <div class="stat-card reveal-item">
-        <div class="num" data-target="1.04" data-decimals="2">1.04</div>
-        <div class="lbl">Средний K/D</div>
-      </div>
-      <div class="stat-card reveal-item">
-        <div class="num" data-target="87" data-decimals="0">87</div>
-        <div class="lbl">Матчей сыграно</div>
-      </div>
-      <div class="stat-card reveal-item">
-        <div class="num" data-target="76.5" data-decimals="1">76.5</div>
-        <div class="lbl">Средний ADR</div>
+
+      <div class="stat-panel" id="panel-faceit" role="tabpanel" aria-labelledby="tab-faceit" data-panel="faceit" hidden>
+        <div class="stat-grid">
+          <div class="stat-card reveal-item">
+            <div class="num" data-target="65.5" data-decimals="1" data-suffix="%">65.5%</div>
+            <div class="lbl">Средний Win rate</div>
+          </div>
+          <div class="stat-card reveal-item">
+            <div class="num" data-target="1.04" data-decimals="2">1.04</div>
+            <div class="lbl">Средний K/D</div>
+          </div>
+          <div class="stat-card reveal-item">
+            <div class="num" data-target="87" data-decimals="0">87</div>
+            <div class="lbl">Матчей сыграно</div>
+          </div>
+          <div class="stat-card reveal-item">
+            <div class="num" data-target="76.5" data-decimals="1">76.5</div>
+            <div class="lbl">Средний ADR</div>
+          </div>
+        </div>
+        <p class="stat-note">Данные — FACEIT, Сезон 8. Win rate и K/D — среднее по Hell7Staf и От4Им.</p>
       </div>
     </div>
-    <p class="stat-note">Данные — FACEIT, Сезон 8. Win rate и K/D — среднее по Hell7Staf и От4Им.</p>
   </div>
 </section>
 
 <section id="results">
   <div class="wrap">
     <div class="head reveal">
-      <span class="eyebrow">04 / Результаты</span>
+      <span class="eyebrow">03 / Результаты</span>
       <h2>Результаты</h2>
       
     </div>
@@ -239,7 +242,7 @@
 <section id="road">
   <div class="wrap">
     <div class="head reveal">
-      <span class="eyebrow">05 / Планы команды</span>
+      <span class="eyebrow">04 / Планы команды</span>
       <h2>Цели</h2>
       
     </div>
@@ -273,7 +276,7 @@
   <span id="online" aria-hidden="true"></span>
   <div class="wrap">
     <div class="head reveal">
-      <span class="eyebrow">06 / Основной состав · Сейчас в сети</span>
+      <span class="eyebrow">05 / Основной состав · Сейчас в сети</span>
       <h2>Состав</h2>
       
     </div>
@@ -297,7 +300,7 @@
   <span id="highlights" aria-hidden="true"></span>
   <div class="wrap">
     <div class="head reveal">
-      <span class="eyebrow">07 / Галерея</span>
+      <span class="eyebrow">06 / Галерея</span>
       <h2>Галерея</h2>
       <!-- gallery-subtitle-removed  клипы и скрины  -->
     </div>
@@ -362,7 +365,7 @@
 <section id="support">
   <div class="wrap">
     <div class="head reveal">
-      <span class="eyebrow">08 / Поддержка</span>
+      <span class="eyebrow">07 / Поддержка</span>
       <h2>Поддержка</h2>
       
     </div>
@@ -430,9 +433,9 @@
   update();
 })();
 </script>
-<script src="pause.js?v=1.2"></script>
-<script src="plasma.js?v=2.6"></script>
-<script src="app.js?v=2.6"></script>
-<script src="effects.js?v=2.6"></script>
+<script src="pause.js?v=1.4"></script>
+<script src="plasma.js?v=2.7"></script>
+<script src="app.js?v=2.8"></script>
+<script src="effects.js?v=2.7"></script>
 </body>
 </html>

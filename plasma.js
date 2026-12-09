@@ -29,7 +29,7 @@
   };
 
   /* Облегчённый режим (класс .lite ставится в <head> для телефонов/слабых устройств) */
-  var LITE = document.documentElement.className.indexOf('lite') !== -1;
+  var LITE = document.documentElement.classList.contains('lite');
   if (LITE) CFG.quality = 0.5;
 
   var MAX_VOLUME_PIXELS = LITE ? 800000 : 1600000;
@@ -191,7 +191,12 @@
     var vs = compileShader(gl.VERTEX_SHADER, QUAD_VERTEX);
     var fs = compileShader(gl.FRAGMENT_SHADER, fragSrc);
     var prog = gl.createProgram();
-    if (!vs || !fs || !prog) return null;
+    if (!vs || !fs || !prog) {
+      if (vs) gl.deleteShader(vs);
+      if (fs) gl.deleteShader(fs);
+      if (prog) gl.deleteProgram(prog);
+      return null;
+    }
     gl.attachShader(prog, vs);
     gl.attachShader(prog, fs);
     gl.bindAttribLocation(prog, 0, 'aPosition');
@@ -247,6 +252,10 @@
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, fbTexture, 0);
+    if (floatTargets && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+      floatTargets = false;
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    }
   }
 
   /* ── Парсинг цвета через canvas 2D ── */
@@ -285,7 +294,7 @@
     yawVel:        0, pitchVel:      0,
     heat:          0, heatX:         0, heatY: 0
   };
-  var rafId = 0, last = 0, visible = true;
+  var rafId = 0, last = 0, visible = true, contextLost = false;
 
   function timeOf() {
     var t = state.clock * 0.4;
@@ -299,6 +308,7 @@
 
   /* ── Рендер ── */
   function render() {
+    if (contextLost) return;
     var presence = state.intro * state.intro * (3 - 2 * state.intro);
 
     gl.bindVertexArray(vao);
@@ -356,12 +366,12 @@
 
   /* ── Анимационный цикл ── */
   function wake() {
-    if (!rafId && visible && !document.hidden) rafId = requestAnimationFrame(frame);
+    if (!contextLost && !rafId && visible && !document.hidden) rafId = requestAnimationFrame(frame);
   }
 
   function frame(now) {
     rafId = 0;
-    if (!visible || document.hidden) return;
+    if (contextLost || !visible || document.hidden) return;
 
     var dt = last ? Math.min(0.05, (now - last) / 1000) : 1/60;
     last = now;
@@ -423,19 +433,29 @@
   }
 
   /* ── События ── */
-  window.addEventListener('pointermove', function(e) {
-    var rect = container.getBoundingClientRect();
-    pointer.x = e.clientX - rect.left;
-    pointer.y = e.clientY - rect.top;
-    pointer.inside = pointer.x >= 0 && pointer.y >= 0
-                  && pointer.x <= rect.width && pointer.y <= rect.height;
-    wake();
-  }, { passive: true });
-
-  document.documentElement.addEventListener('pointerleave', function() {
-    pointer.inside = false;
-    wake();
+  canvas.addEventListener('webglcontextlost', function () {
+    contextLost = true;
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
   });
+
+  if (CFG.mouseInteractive && !reduceMotion) {
+    window.addEventListener('pointermove', function(e) {
+      var rect = container.getBoundingClientRect();
+      pointer.x = e.clientX - rect.left;
+      pointer.y = e.clientY - rect.top;
+      pointer.inside = pointer.x >= 0 && pointer.y >= 0
+                    && pointer.x <= rect.width && pointer.y <= rect.height;
+      wake();
+    }, { passive: true });
+
+    document.documentElement.addEventListener('pointerleave', function() {
+      pointer.inside = false;
+      wake();
+    });
+  }
 
   document.addEventListener('visibilitychange', function() {
     last = 0;

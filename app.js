@@ -148,16 +148,15 @@
     }
 
     /* ----- копирование кода прицела ----- */
-    function copyText(text) {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        return navigator.clipboard.writeText(text);
-      }
+    function fallbackCopy(text) {
       return new Promise(function (resolve, reject) {
         try {
           var ta = document.createElement('textarea');
           ta.value = text;
           ta.setAttribute('readonly', '');
           ta.style.position = 'fixed';
+          ta.style.top = '0';
+          ta.style.left = '-9999px';
           ta.style.opacity = '0';
           document.body.appendChild(ta);
           ta.select();
@@ -166,6 +165,15 @@
           ok ? resolve() : reject(new Error('copy failed'));
         } catch (e) { reject(e); }
       });
+    }
+
+    function copyText(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        return navigator.clipboard.writeText(text).catch(function () {
+          return fallbackCopy(text);
+        });
+      }
+      return fallbackCopy(text);
     }
 
     /* ----- карточка ----- */
@@ -308,6 +316,9 @@
         c.style.zIndex = String(10 - ad);
         c.classList.toggle('is-active', d === 0);
         c.classList.toggle('is-far', ad > 2);
+        if (d !== 0 && document.activeElement && c.contains(document.activeElement) && document.activeElement.blur) {
+          document.activeElement.blur();
+        }
         c.setAttribute('aria-hidden', d === 0 ? 'false' : 'true');
         var focusables = c.querySelectorAll('button, a');
         for (var k = 0; k < focusables.length; k++) {
@@ -335,17 +346,21 @@
 
     /* ----- клавиатура ----- */
     document.addEventListener('keydown', function (e) {
+      if (e.defaultPrevented) return;
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
       if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
       if (document.body.classList.contains('no-scroll')) return; // открыт просмотр клипа
       var t = e.target;
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT|VIDEO|AUDIO)$/.test(t.tagName))) return;
+      if (t && t.closest && t.closest('[role="tablist"], .stat-switch, .lightbox')) return;
+      if (t && t.getAttribute && t.getAttribute('role') === 'tab') return;
       goTo(active + (e.key === 'ArrowRight' ? 1 : -1));
     });
 
     /* ----- колесо мыши (cooldown) ----- */
     var lastWheel = 0;
     stage.addEventListener('wheel', function (e) {
+      if (e.ctrlKey) return;
       var delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
       if (Math.abs(delta) < 4) return;
       var next = active + (delta > 0 ? 1 : -1);
@@ -365,9 +380,11 @@
       tx = e.touches[0].clientX;
       ty = e.touches[0].clientY;
     }, { passive: true });
+    stage.addEventListener('touchcancel', function () { tracking = false; }, { passive: true });
     stage.addEventListener('touchend', function (e) {
       if (!tracking) return;
       tracking = false;
+      if (!e.changedTouches || !e.changedTouches.length) return;
       var t = e.changedTouches[0];
       var dx = t.clientX - tx;
       var dy = t.clientY - ty;
@@ -379,19 +396,21 @@
     /* ----- статусы Steam (Cloudflare Worker) ----- */
     function setStatus(card, w) {
       var st = card.querySelector('.pc-status');
-      var txt = st.querySelector('.st-text');
-      var label = String(w.label || '');
+      var txt = st && st.querySelector('.st-text');
+      if (!st || !txt) return;
+      var label = String(w.label || '').trim();
+      var low = label.toLowerCase();
       var cls = 'st-offline';
       var text = 'OFFLINE';
 
-      if (label === 'In Game' || w.inGame) {
+      if (low === 'in game' || w.inGame) {
         cls = 'st-ingame';
         var g = shortGame(w.inGame);
         text = 'IN-GAME' + (g ? ': ' + g : '');
-      } else if (label === 'Online') {
+      } else if (low === 'online') {
         cls = 'st-online';
         text = 'ONLINE';
-      } else if (label && label !== 'Offline') {
+      } else if (label && low !== 'offline') {
         cls = 'st-online';
         text = label.toUpperCase();
       }
@@ -402,10 +421,11 @@
     function setAvatar(card, url, nick) {
       if (!isSafeUrl(url)) return;
       var photo = card.querySelector('.pc-photo');
-      if (!photo || photo.querySelector('img')) {
-        var existing = photo && photo.querySelector('img');
-        if (existing && existing.getAttribute('src') === url) return;
-        if (existing) existing.remove();
+      if (!photo) return;
+      var existing = photo.querySelector('img');
+      if (existing) {
+        if (existing.getAttribute('src') === url) return;
+        existing.remove();
       }
       var img = new Image();
       img.alt = nick;
@@ -416,9 +436,33 @@
         var letter = photo.querySelector('.ph-letter');
         if (letter) letter.style.display = 'none';
       });
-      img.addEventListener('error', function () { img.remove(); });
+      img.addEventListener('error', function () {
+        img.remove();
+        var letter = photo.querySelector('.ph-letter');
+        if (letter && !photo.querySelector('img.loaded')) letter.style.display = '';
+      });
       img.src = url;
       photo.insertBefore(img, photo.firstChild);
+    }
+
+    function updateOnlineCount() {
+      var countEl = document.getElementById('onlineCount');
+      var totalEl = document.getElementById('onlineTotal');
+      if (!countEl) return;
+      var online = 0, ingame = 0;
+      cards.forEach(function (c) {
+        var st = c.querySelector('.pc-status');
+        if (!st) return;
+        if (st.classList.contains('st-ingame')) { online++; ingame++; }
+        else if (st.classList.contains('st-online')) online++;
+      });
+      countEl.textContent = String(online);
+      if (totalEl) totalEl.textContent = String(cards.length);
+      var li = countEl.closest('.hm-online');
+      if (li) {
+        li.classList.toggle('has-online', online > 0);
+        li.classList.toggle('has-ingame', ingame > 0);
+      }
     }
 
     function applyStatuses(list) {
@@ -429,19 +473,28 @@
         setStatus(card, w);
         setAvatar(card, w.avatar, card.getAttribute('aria-label'));
       });
+      markUnloadedOffline();
     }
 
     function markUnloadedOffline() {
       cards.forEach(function (c) {
         var st = c.querySelector('.pc-status');
-        if (st.classList.contains('st-loading')) {
+        var txt = st && st.querySelector('.st-text');
+        if (st && st.classList.contains('st-loading')) {
           st.className = 'pc-status st-offline';
-          st.querySelector('.st-text').textContent = 'OFFLINE';
+          if (txt) txt.textContent = 'OFFLINE';
         }
       });
+      updateOnlineCount();
     }
 
+    var inFlight = false;
+    var lastFetchAt = 0;
+
     function fetchStatuses() {
+      if (inFlight) return;
+      inFlight = true;
+      lastFetchAt = Date.now();
       var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
       var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, FETCH_TIMEOUT_MS);
       return fetch(WORKER_URL, ctrl ? { signal: ctrl.signal } : undefined)
@@ -451,12 +504,14 @@
         })
         .then(function (data) {
           clearTimeout(timer);
+          inFlight = false;
           if (!data || data.error || !Array.isArray(data.players)) throw new Error('bad payload');
           applyStatuses(data.players);
           statusLoaded = true;
         })
         .catch(function () {
           clearTimeout(timer);
+          inFlight = false;
           // если данные уже были — оставляем последние известные статусы
           if (!statusLoaded) markUnloadedOffline();
         });
@@ -465,7 +520,9 @@
     render();
     fetchStatuses();
     setInterval(function () { if (!document.hidden) fetchStatuses(); }, REFRESH_MS);
-    document.addEventListener('visibilitychange', function () { if (!document.hidden) fetchStatuses(); });
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden && Date.now() - lastFetchAt > 15000) fetchStatuses();
+    });
   }
 
   /* ==========================================================
@@ -486,7 +543,7 @@
           io.unobserve(en.target);
         }
       });
-    }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+    }, { threshold: 0.05, rootMargin: '0px 0px -24px 0px' });
     targets.forEach(function (t) { io.observe(t); });
   }
 
@@ -513,7 +570,8 @@
     if (!bar) return;
     function update() {
       var h = document.documentElement.scrollHeight - window.innerHeight;
-      bar.style.transform = 'scaleX(' + (h > 0 ? Math.min(1, window.scrollY / h) : 0).toFixed(4) + ')';
+      var ratio = h > 0 ? Math.max(0, Math.min(1, window.scrollY / h)) : 0;
+      bar.style.transform = 'scaleX(' + ratio.toFixed(4) + ')';
     }
     window.addEventListener('scroll', update, { passive: true });
     window.addEventListener('resize', update);
@@ -526,16 +584,30 @@
     var links = document.getElementById('navlinks');
     if (!burger || !links) return;
     function close() {
+      if (!links.classList.contains('open')) return;
       links.classList.remove('open');
       burger.classList.remove('open');
       burger.setAttribute('aria-expanded', 'false');
+      burger.setAttribute('aria-label', 'Открыть меню');
     }
     burger.addEventListener('click', function () {
       var open = links.classList.toggle('open');
       burger.classList.toggle('open', open);
       burger.setAttribute('aria-expanded', String(open));
+      burger.setAttribute('aria-label', open ? 'Закрыть меню' : 'Открыть меню');
     });
     links.querySelectorAll('a').forEach(function (a) { a.addEventListener('click', close); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && links.classList.contains('open')) {
+        close();
+        burger.focus();
+      }
+    });
+    document.addEventListener('click', function (e) {
+      if (!links.classList.contains('open')) return;
+      if (e.target && e.target.closest && e.target.closest('header')) return;
+      close();
+    });
     window.addEventListener('resize', function () { if (window.innerWidth > 860) close(); });
   }
 
@@ -572,7 +644,14 @@
       if (grouped) return Math.round(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
       return v.toFixed(dec);
     }
+    function cancelNode(node) {
+      if (node && node._countRaf) {
+        cancelAnimationFrame(node._countRaf);
+        node._countRaf = 0;
+      }
+    }
     function animate(node) {
+      cancelNode(node);
       var target = parseFloat(node.getAttribute('data-target'));
       if (isNaN(target)) return;
       var dec = parseInt(node.getAttribute('data-decimals') || '0', 10);
@@ -584,18 +663,100 @@
         var p = Math.min((ts - start) / duration, 1);
         var eased = 1 - Math.pow(1 - p, 3);
         node.textContent = fmt(target * eased, dec, grouped) + suffix;
-        if (p < 1) requestAnimationFrame(frame);
-        else node.textContent = fmt(target, dec, grouped) + suffix;
+        if (p < 1) {
+          node._countRaf = requestAnimationFrame(frame);
+        } else {
+          node._countRaf = 0;
+          node.textContent = fmt(target, dec, grouped) + suffix;
+        }
       }
-      requestAnimationFrame(frame);
+      node._countRaf = requestAnimationFrame(frame);
     }
-    if (!('IntersectionObserver' in window)) { targets.forEach(animate); return; }
-    var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (en) {
-        if (en.isIntersecting) { animate(en.target); io.unobserve(en.target); }
+
+    var io = null;
+    if (!('IntersectionObserver' in window)) {
+      targets.forEach(animate);
+    } else {
+      io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) {
+          if (en.isIntersecting) { animate(en.target); io.unobserve(en.target); }
+        });
+      }, { threshold: 0.4 });
+      targets.forEach(function (t) { io.observe(t); });
+    }
+
+    // повторный пересчёт (переключатель Premier / FACEIT)
+    window.D1L_recount = function (root) {
+      if (!root) return;
+      root.querySelectorAll('.num[data-target]').forEach(function (n) {
+        if (io) io.unobserve(n);
+        animate(n);
       });
-    }, { threshold: 0.4 });
-    targets.forEach(function (t) { io.observe(t); });
+    };
+  }
+
+  // Переключатель статистики: CS2 Premier / FACEIT
+  function initStatSwitch() {
+    var sw = document.querySelector('.stat-switch');
+    if (!sw) return;
+    var tabs = Array.prototype.slice.call(sw.querySelectorAll('[role="tab"]'));
+    var panels = Array.prototype.slice.call(document.querySelectorAll('.stat-panel'));
+    if (!tabs.length || !panels.length) return;
+
+    function select(name, focus) {
+      tabs.forEach(function (t) {
+        var on = t.getAttribute('data-panel') === name;
+        t.setAttribute('aria-selected', String(on));
+        t.tabIndex = on ? 0 : -1;
+        if (on && focus) t.focus();
+      });
+      panels.forEach(function (p) {
+        var on = p.getAttribute('data-panel') === name;
+        if (on && p.hidden) {
+          var group = p.closest('.reveal-group');
+          if (group) group.classList.add('is-visible');
+          p.hidden = false;
+          clearTimeout(p._enterTimer);
+          p.classList.remove('is-entering');
+          if (!reduceMotion) {
+            void p.offsetWidth;
+            p.classList.add('is-entering');
+            p._enterTimer = setTimeout(function () {
+              p.classList.remove('is-entering');
+            }, 750);
+          }
+          if (window.D1L_recount) window.D1L_recount(p);
+        } else if (!on) {
+          clearTimeout(p._enterTimer);
+          p.classList.remove('is-entering');
+          p.querySelectorAll('.num[data-target]').forEach(function (n) {
+            if (n._countRaf) {
+              cancelAnimationFrame(n._countRaf);
+              n._countRaf = 0;
+            }
+          });
+          p.hidden = true;
+        }
+      });
+      sw.setAttribute('data-active', name);
+    }
+
+    tabs.forEach(function (t, i) {
+      t.addEventListener('click', function () { select(t.getAttribute('data-panel')); });
+      t.addEventListener('keydown', function (e) {
+        if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        var nextIdx = -1;
+        if (e.key === 'ArrowRight') nextIdx = (i + 1) % tabs.length;
+        else if (e.key === 'ArrowLeft') nextIdx = (i + tabs.length - 1) % tabs.length;
+        else if (e.key === 'Home') nextIdx = 0;
+        else if (e.key === 'End') nextIdx = tabs.length - 1;
+        if (nextIdx === -1) return;
+        e.preventDefault();
+        e.stopPropagation();
+        select(tabs[nextIdx].getAttribute('data-panel'), true);
+      });
+    });
+    sw.setAttribute('data-active', tabs[0].getAttribute('data-panel'));
   }
 
   // Подсветка активной цели
@@ -627,8 +788,8 @@
       if (lite && !short) return;
       if (short && v.getAttribute('src') !== short) v.setAttribute('src', short);
       var p = v.play();
-      if (p && p.catch) p.catch(function () {});
       it.classList.add('is-previewing');
+      if (p && p.catch) p.catch(function () { it.classList.remove('is-previewing'); });
     }
     function stopPreview(it) {
       var v = it.querySelector('.gal-preview');
@@ -658,7 +819,7 @@
 
     /* ----- просмотр ----- */
     var lb = null, lbVideo, lbImg, lbTitle, lbMeta, lbPrev, lbNext, lbClose;
-    var current = -1, lastFocus = null;
+    var current = -1, lastFocus = null, isOpen = false, closeTimer = null;
 
     function mkBtn(label, aria) {
       var b = el('button', null, label);
@@ -733,7 +894,9 @@
       if (type === 'image') {
         lbVideo.pause();
         lbVideo.removeAttribute('src');
+        lbVideo.load();
         lbVideo.hidden = true;
+        lbImg.alt = it.getAttribute('data-title') || '';
         lbImg.src = src;
         lbImg.hidden = false;
       } else {
@@ -747,26 +910,35 @@
         if (pr && pr.catch) pr.catch(function () {});
       }
 
-      if (lb.hidden) {
+      clearTimeout(closeTimer);
+      closeTimer = null;
+
+      if (!isOpen) {
+        isOpen = true;
         lastFocus = document.activeElement;
         lb.hidden = false;
         document.body.classList.add('no-scroll');
         requestAnimationFrame(function () {
-          requestAnimationFrame(function () { lb.classList.add('open'); });
+          requestAnimationFrame(function () { if (isOpen) lb.classList.add('open'); });
         });
         lbClose.focus();
       }
     }
 
     function closeLb() {
-      if (!lb || lb.hidden) return;
+      if (!lb || !isOpen) return;
+      isOpen = false;
       lb.classList.remove('open');
       lbVideo.pause();
       lbVideo.removeAttribute('src');
       lbVideo.load();          // освободить буфер и остановить загрузку
       lbImg.removeAttribute('src');
       document.body.classList.remove('no-scroll');
-      setTimeout(function () { if (!lb.classList.contains('open')) lb.hidden = true; }, 300);
+      clearTimeout(closeTimer);
+      closeTimer = setTimeout(function () {
+        closeTimer = null;
+        if (!isOpen) lb.hidden = true;
+      }, 300);
       if (lastFocus && lastFocus.focus) lastFocus.focus();
     }
 
@@ -775,11 +947,12 @@
     });
 
     document.addEventListener('keydown', function (e) {
-      if (!lb || lb.hidden) return;
+      if (!lb || !isOpen) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         closeLb();
       } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && items.length > 1) {
+        if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
         if (e.target && e.target.tagName === 'VIDEO') return; // перемотка видео
         e.preventDefault();
         openAt(current + (e.key === 'ArrowRight' ? 1 : -1));
@@ -803,5 +976,6 @@
   initBurger();
   initScrollspy();
   initCountup();
+  initStatSwitch();
   initTimeline();
 })();
