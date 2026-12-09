@@ -24,7 +24,7 @@ html{
   background:var(--bg);
   scroll-behavior:smooth;
   scroll-padding-top:calc(var(--nav-h) + 12px);
-  color-scheme:dark;
+  color-scheme:only dark;
   overflow-x:clip;
 }
 body{
