@@ -1,428 +1,595 @@
 /* ==========================================================
    D1LDONS TEAM — app.js
-   Монохромный редизайн: 3D-карусель игроков + статусы Steam
+   • Статистика Premier / FACEIT и сравнение состава
+   • Шоукейс состава (4 игрока) и живые статусы Steam (Cloudflare Worker)
+   • Визуальный превью-рендер прицела CS2 из консольных команд
+   • Галерея моментов и лайтбокс
+   • Мобильное меню, часы MSK, scrollspy и плавные переходы
    ========================================================== */
 (function () {
   'use strict';
 
-  /* ----------------------------------------------------------
-     ДАННЫЕ ИГРОКОВ — единый источник правды для карточек.
-     Связь с Cloudflare Worker идёт по SteamID64 (поле id),
-     поэтому смена ника в Steam/Worker ничего не ломает.
-     Значения null отображаются как «—».
-     ---------------------------------------------------------- */
-  var PLAYERS = [
-    {
-      id: '76561199788032731',
-      nick: 'Kiporiss',
-      role: 'AWPer',
-      quote: 'Главная огневая мощь и точные выстрелы из AWP.',
-      steam: 'https://steamcommunity.com/profiles/76561199788032731',
-      premier: { rating: '11 750', wr: '55.4%', kd: '1.09', hs: '35.5%' },
-      faceit: null,
-      // TODO: запросить у пользователя реальные настройки CFG
-      cfg: { sens: null, dpi: null, res: null, maps: null, crosshair: null },
-      weapons: ['AWP']
-    },
-    {
-      id: '76561199508602143',
-      nick: 'Hell7Staf',
-      role: 'Rifler',
-      quote: 'Мастер энтри-фрагов и контроля спрея.',
-      steam: 'https://steamcommunity.com/profiles/76561199508602143',
-      premier: { rating: '6 444', wr: '50.7%', kd: '0.97', hs: '42%' },
-      faceit: { rating: '913', wr: '63%', kd: '1.05', hs: '41%' },
-      // TODO: запросить у пользователя реальные настройки CFG
-      cfg: { sens: null, dpi: null, res: null, maps: null, crosshair: null },
-      weapons: ['AK-47', 'M4A1-S']
-    },
-    {
-      id: '76561199205058140',
-      nick: 'От4Им',
-      role: 'Капитан · IGL',
-      quote: 'Тактический мозг и координатор команды.',
-      steam: 'https://steamcommunity.com/id/DST_Ot4Im',
-      premier: { rating: '12 451', wr: '48%', kd: '0.93', hs: '46.2%' },
-      faceit: { rating: '1 182', wr: '68%', kd: '1.03', hs: '46%' },
-      cfg: {
-        sens: '2.52 (Zoom 1.0)',
-        dpi: null, // не сохраняется в cfg (настройка мыши)
-        res: 'Высота 1050p',
-        maps: null,
-        crosshair: 'cl_crosshairstyle 4; cl_crosshairsize 2; cl_crosshairgap 4; cl_crosshairthickness 0.5; cl_crosshair_drawoutline 1; cl_crosshaircolor_r 255; cl_crosshaircolor_g 0; cl_crosshaircolor_b 0'
-      },
-      weapons: ['AK-47', 'M4A4', 'AWP']
-    },
-    {
-      id: '76561199169413562',
-      nick: 'Саня чекунец',
-      role: 'Anchor',
-      quote: 'Главный якорь команды.',
-      steam: 'https://steamcommunity.com/profiles/76561199169413562',
-      premier: { rating: '9 605', wr: '50.5%', kd: '0.92', hs: '39.2%' },
-      faceit: null,
-      // TODO: запросить у пользователя реальные настройки CFG
-      cfg: { sens: null, dpi: null, res: null, maps: null, crosshair: null },
-      weapons: ['NEGEV', '(AK-47)', '(AWP)', '(M4A1-S)']
-    },
-    {
-      id: '76561198035258646',
-      nick: 'nekiassa',
-      role: 'Lurker',
-      quote: 'Тихий охотник. Читает карту, режет связи и создаёт хаос в тылу.',
-      steam: 'https://steamcommunity.com/profiles/76561198035258646/',
-      premier: null,
-      faceit: null,
-      // TODO: запросить у пользователя реальные настройки CFG
-      cfg: { sens: null, dpi: null, res: null, maps: null, crosshair: null },
-      weapons: ['AWP', 'AK-47', 'M4A1-S']
-    }
-  ];
+  var DATA = window.D1L_DATA;
+  if (!DATA) return;
 
-  var WORKER_URL = 'https://dst-steam-status.grivital8.workers.dev';
-  var REFRESH_MS = 60000;
-  var FETCH_TIMEOUT_MS = 8000;
-  var WHEEL_COOLDOWN_MS = 400;
-  var SWIPE_THRESHOLD = 40;
+  var PAUSE = !!DATA.PAUSE_MODE;
+  var reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
-  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  /* ---------- helpers ---------- */
-  function el(tag, cls, text) {
-    var n = document.createElement(tag);
-    if (cls) n.className = cls;
-    if (text != null) n.textContent = text;
-    return n;
+  /* ---------- DOM HELPERS ---------- */
+  function $(sel, root) {
+    return (root || document).querySelector(sel);
   }
-  function pad(n) { return (n < 10 ? '0' : '') + n; }
-  function isSafeUrl(u) { return typeof u === 'string' && /^https:\/\/[^\s"'<>]+$/.test(u); }
+
+  function $$(sel, root) {
+    return Array.prototype.slice.call((root || document).querySelectorAll(sel));
+  }
+
+  function el(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text != null) node.textContent = text;
+    return node;
+  }
+
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+  var ICONS = {
+    'arrow-up-right': [
+      ['path', { d: 'M7 7h10v10' }],
+      ['path', { d: 'M7 17 17 7' }]
+    ],
+    'chevron-left': [
+      ['path', { d: 'm15 18-6-6 6-6' }]
+    ],
+    'chevron-right': [
+      ['path', { d: 'm9 18 6-6-6-6' }]
+    ],
+    'play': [
+      ['polygon', { points: '6 3 20 12 6 21 6 3' }]
+    ],
+    'x': [
+      ['path', { d: 'M18 6 6 18' }],
+      ['path', { d: 'm6 6 12 12' }]
+    ],
+    'bar-chart-2': [
+      ['line', { x1: '18', x2: '18', y1: '20', y2: '10' }],
+      ['line', { x1: '12', x2: '12', y1: '20', y2: '4' }],
+      ['line', { x1: '6', x2: '6', y1: '20', y2: '14' }]
+    ],
+    'crosshair': [
+      ['circle', { cx: '12', cy: '12', r: '10' }],
+      ['line', { x1: '22', x2: '18', y1: '12', y2: '12' }],
+      ['line', { x1: '6', x2: '2', y1: '12', y2: '12' }],
+      ['line', { x1: '12', x2: '12', y1: '6', y2: '2' }],
+      ['line', { x1: '12', x2: '12', y1: '22', y2: '18' }]
+    ]
+  };
+
+  function createIcon(name) {
+    var svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('class', 'ui-icon');
+    svg.setAttribute('width', '16');
+    svg.setAttribute('height', '16');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.5');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+
+    var shapes = ICONS[name] || [];
+    shapes.forEach(function (item) {
+      var shape = document.createElementNS(SVG_NS, item[0]);
+      var attrs = item[1];
+      Object.keys(attrs).forEach(function (k) {
+        shape.setAttribute(k, attrs[k]);
+      });
+      svg.appendChild(shape);
+    });
+    return svg;
+  }
+
+  function pad(n) {
+    return (n < 10 ? '0' : '') + n;
+  }
+
+  function isSafeUrl(u) {
+    return typeof u === 'string' && /^https:\/\/[^\s"'<>]+$/.test(u);
+  }
+
   function shortGame(name) {
     if (!name) return '';
-    return /counter-?strike/i.test(name) ? 'CS2' : String(name).toUpperCase();
+    return /counter-?strike/i.test(name) ? 'CS2' : String(name);
+  }
+
+  function localizeSteamLabel(label) {
+    var low = String(label || '').trim().toLowerCase();
+    if (low === 'away') return 'Отошёл';
+    if (low === 'busy') return 'Занят';
+    if (low === 'snooze') return 'Спит';
+    if (low === 'looking to play') return 'Ищет игру';
+    if (low === 'looking to trade') return 'В сети';
+    return String(label || '').trim();
+  }
+
+  function formatNumber(value, decimals, grouped) {
+    if (grouped) {
+      return Math.round(value).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
+    }
+    return Number(value).toFixed(decimals || 0);
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).catch(function () {
+        return fallbackCopy(text);
+      });
+    }
+    return fallbackCopy(text);
+  }
+
+  function fallbackCopy(text) {
+    return new Promise(function (resolve, reject) {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        var ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        ok ? resolve() : reject(new Error('copy failed'));
+      } catch (e) {
+        reject(e);
+      }
+    });
+  }
+
+  /* ---------- LIVE STATE FOR STEAM ---------- */
+  var steamState = {};
+  DATA.players.forEach(function (p) {
+    steamState[p.id] = {
+      status: 'loading', // 'ingame' | 'online' | 'offline' | 'loading'
+      text: 'Загрузка',
+      avatar: null
+    };
+  });
+
+  var activePlayerIndex = 0;
+  var activePlayerView = 'profile';
+  var activeCrosshairWall = 'dark'; // 'dark' | 'light'
+  var selectPlayerFn = null;
+  var updateRosterLiveUIFn = null;
+
+  /* ==========================================================
+     1. HERO & STATIC COPY (С УЧЁТОМ PAUSE_MODE)
+     ========================================================== */
+  function initCopy() {
+    var badge = $('#heroBadge');
+    var badgeText = $('#heroBadgeText');
+    var sub = $('#heroSubtitle');
+    var note = $('#heroNote');
+
+    var modeCopy = PAUSE ? DATA.hero.paused : DATA.hero.active;
+    if (badge) badge.classList.toggle('is-paused', PAUSE);
+    if (badgeText) badgeText.textContent = modeCopy.badge;
+    if (sub) sub.textContent = DATA.hero.subtitle;
+    if (note) note.textContent = modeCopy.note;
+
+    var aboutEyebrow = $('#aboutEyebrow');
+    var aboutTitle = $('#aboutTitle');
+    var aboutLead = $('#aboutLead');
+    if (aboutEyebrow) aboutEyebrow.textContent = DATA.about.eyebrow + (PAUSE ? ' · из прошлой жизни' : '');
+    if (aboutTitle) aboutTitle.textContent = DATA.about.title;
+    if (aboutLead) aboutLead.textContent = DATA.about.lead;
+
+    var gLabel = $('#goalCardLabel');
+    var gVal = $('#goalCardValue');
+    var gText = $('#goalCardText');
+    if (gLabel) gLabel.textContent = DATA.about.goalCard.label;
+    if (gVal) gVal.textContent = DATA.about.goalCard.value;
+    if (gText) gText.textContent = DATA.about.goalCard.text;
+
+    var highlightsRow = $('#highlightsRow');
+    if (highlightsRow) {
+      highlightsRow.innerHTML = '';
+      var list = PAUSE ? DATA.about.highlights.paused : DATA.about.highlights.active;
+      list.forEach(function (item) {
+        var card = el('article', 'bento-card bento-mini reveal');
+        card.appendChild(el('span', 'card-eyebrow', item.label));
+        card.appendChild(el('div', 'bento-mini-val', item.value));
+        card.appendChild(el('p', 'card-desc', item.desc));
+        highlightsRow.appendChild(card);
+      });
+    }
+
+    var pillarsGrid = $('#pillarsGrid');
+    if (pillarsGrid) {
+      pillarsGrid.innerHTML = '';
+      DATA.about.pillars.forEach(function (p) {
+        var card = el('div', 'pillar-card');
+        card.appendChild(el('h4', null, p.title));
+        card.appendChild(el('p', null, p.desc));
+        pillarsGrid.appendChild(card);
+      });
+    }
+
+    var goalsHeading = $('#goalsHeading');
+    if (goalsHeading) {
+      goalsHeading.textContent = PAUSE ? DATA.goals.titlePaused : DATA.goals.titleActive;
+    }
+
+    var goalsGrid = $('#goalsGrid');
+    if (goalsGrid) {
+      goalsGrid.innerHTML = '';
+      var goals = PAUSE ? DATA.goals.paused : DATA.goals.active;
+      goals.forEach(function (g) {
+        var card = el('article', 'bento-card goal-item reveal');
+        card.appendChild(el('span', 'goal-num', g.num));
+        card.appendChild(el('h3', null, g.title));
+        card.appendChild(el('p', null, g.text));
+        goalsGrid.appendChild(card);
+      });
+    }
+
+    var supportGrid = $('#supportGrid');
+    if (supportGrid) {
+      supportGrid.innerHTML = '';
+      DATA.support.forEach(function (s) {
+        var card = el('article', 'bento-card support-card reveal');
+        var top = el('div');
+        top.appendChild(el('span', 'card-eyebrow', s.label));
+        top.appendChild(el('h3', null, s.title));
+        top.appendChild(el('p', 'card-desc', s.text));
+        card.appendChild(top);
+
+        var link = el('a', 'support-cta');
+        link.href = s.url;
+        link.target = '_blank';
+        link.rel = 'noopener';
+        link.appendChild(el('span', null, s.cta));
+        link.appendChild(createIcon('arrow-up-right'));
+        card.appendChild(link);
+        supportGrid.appendChild(card);
+      });
+    }
   }
 
   /* ==========================================================
-     КАРУСЕЛЬ
+     2. ЧАСЫ MSK
      ========================================================== */
-  function initCarousel() {
-    var stage = document.getElementById('stage');
-    var tabsBox = document.getElementById('carTabs');
-    var prevBtn = document.getElementById('carPrev');
-    var nextBtn = document.getElementById('carNext');
-    var countEl = document.getElementById('carCount');
-    var live = document.getElementById('carLive');
-    if (!stage) return;
-
-    var n = PLAYERS.length;
-    var active = 0;
-    var cards = [];
-    var tabs = [];
-    var cardsById = {};
-    var statusLoaded = false;
-
-    /* ----- построение блока статистики ----- */
-    function statBlock(label, s) {
-      var box = el('div', 'pc-block');
-      var head = el('div', 'pc-block-head');
-      head.appendChild(el('span', 'lbl', label));
-      head.appendChild(el('span', 'rating', s.rating));
-      var grid = el('div', 'pc-grid3');
-      [['wr', 'Win rate'], ['kd', 'K/D'], ['hs', 'HS%']].forEach(function (k) {
-        var c = el('div', 'pc-cell');
-        c.appendChild(el('div', 'v', s[k[0]]));
-        c.appendChild(el('div', 'l', k[1]));
-        grid.appendChild(c);
-      });
-      box.appendChild(head);
-      box.appendChild(grid);
-      return box;
-    }
-
-    function cfgRow(key, value) {
-      var row = el('div', 'cfg-row');
-      row.appendChild(el('span', 'k', key));
-      var empty = value == null || value === '' || (Array.isArray(value) && !value.length);
-      var v = el('span', 'v' + (empty ? ' is-empty' : ''), empty ? '—' : (Array.isArray(value) ? value.join(', ') : String(value)));
-      row.appendChild(v);
-      return row;
-    }
-
-    /* ----- копирование кода прицела ----- */
-    function fallbackCopy(text) {
-      return new Promise(function (resolve, reject) {
-        try {
-          var ta = document.createElement('textarea');
-          ta.value = text;
-          ta.setAttribute('readonly', '');
-          ta.style.position = 'fixed';
-          ta.style.top = '0';
-          ta.style.left = '-9999px';
-          ta.style.opacity = '0';
-          document.body.appendChild(ta);
-          ta.select();
-          var ok = document.execCommand('copy');
-          document.body.removeChild(ta);
-          ok ? resolve() : reject(new Error('copy failed'));
-        } catch (e) { reject(e); }
-      });
-    }
-
-    function copyText(text) {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        return navigator.clipboard.writeText(text).catch(function () {
-          return fallbackCopy(text);
-        });
+  function initClock() {
+    var node = $('#clock');
+    if (!node) return;
+    function tick() {
+      try {
+        node.textContent = new Intl.DateTimeFormat('ru-RU', {
+          hour: '2-digit',
+          minute: '2-digit',
+          timeZone: 'Europe/Moscow'
+        }).format(new Date());
+      } catch (e) {
+        node.textContent = '--:--';
       }
-      return fallbackCopy(text);
     }
+    tick();
+    setInterval(tick, 15000);
+  }
 
-    /* ----- карточка ----- */
-    function buildCard(p, i) {
-      var card = el('article', 'pcard');
-      card.dataset.view = 'profile';
-      card.setAttribute('aria-label', p.nick);
+  /* ==========================================================
+     3. СТАТИСТИКА И СРАВНЕНИЕ ИГРОКОВ
+     ========================================================== */
+  function initStatsBento() {
+    var sw = $('#statSwitch');
+    var kpiGrid = $('#kpiGrid');
+    var noteEl = $('#statsNote');
+    var compareTitle = $('#compareTitle');
+    var compareCount = $('#compareCount');
+    var compareList = $('#compareList');
+    var compareFoot = $('#compareFoot');
+    var panel = $('#statsPanel');
+    if (!sw || !kpiGrid || !compareList) return;
 
-      // шапка: номер + статус
-      var head = el('div', 'pc-head');
-      head.appendChild(el('span', 'pc-num', pad(i + 1) + ' / ' + pad(n)));
-      var st = el('span', 'pc-status st-loading');
-      st.appendChild(el('i', 'dot'));
-      st.appendChild(el('span', 'st-text', 'LOADING'));
-      head.appendChild(st);
-      card.appendChild(head);
+    var tabs = $$('[role="tab"]', sw);
+    var currentMode = 'premier';
+    var hasAnimatedOnce = false;
 
-      card.appendChild(el('h3', 'pc-nick', p.nick));
-      card.appendChild(el('div', 'pc-role', p.role));
-
-      // переключатель вида
-      var sw = el('div', 'pc-switch');
-      var bProfile = el('button', null, 'Профиль');
-      var bCfg = el('button', null, 'CFG и сигнатурки');
-      bProfile.type = bCfg.type = 'button';
-      bProfile.setAttribute('aria-pressed', 'true');
-      bCfg.setAttribute('aria-pressed', 'false');
-      function setView(v) {
-        card.dataset.view = v;
-        bProfile.setAttribute('aria-pressed', String(v === 'profile'));
-        bCfg.setAttribute('aria-pressed', String(v === 'cfg'));
+    function animateValue(node, m) {
+      if (node._raf) {
+        cancelAnimationFrame(node._raf);
+        node._raf = 0;
       }
-      bProfile.addEventListener('click', function () { setView('profile'); });
-      bCfg.addEventListener('click', function () { setView('cfg'); });
-      sw.appendChild(bProfile);
-      sw.appendChild(bCfg);
-      card.appendChild(sw);
-
-      var views = el('div', 'pc-views');
-
-      // --- Профиль ---
-      var vp = el('div', 'pc-view');
-      vp.dataset.v = 'profile';
-      var top = el('div', 'pc-top');
-      var photo = el('div', 'pc-photo');
-      photo.appendChild(el('span', 'ph-letter', p.nick.charAt(0).toUpperCase()));
-      top.appendChild(photo);
-      top.appendChild(el('p', 'pc-quote', p.quote));
-      vp.appendChild(top);
-      if (p.premier) vp.appendChild(statBlock('CS2 Premier · S4', p.premier));
-      if (p.faceit) vp.appendChild(statBlock('FACEIT · S8', p.faceit));
-      if (!p.premier && !p.faceit) vp.appendChild(el('div', 'pc-empty', 'Статистика пока недоступна'));
-      views.appendChild(vp);
-
-      // --- CFG ---
-      var vc = el('div', 'pc-view');
-      vc.dataset.v = 'cfg';
-      var list = el('div', 'cfg-list');
-      list.appendChild(cfgRow('Sens', p.cfg.sens));
-      list.appendChild(cfgRow('DPI', p.cfg.dpi));
-      list.appendChild(cfgRow('Разрешение', p.cfg.res));
-      list.appendChild(cfgRow('Карты', p.cfg.maps));
-      vc.appendChild(list);
-
-      var xh = el('div', 'xh-box');
-      xh.appendChild(el('span', 'mini-label', 'Код прицела CS2'));
-      var hasCode = !!p.cfg.crosshair;
-      xh.appendChild(el('code', 'xh-code' + (hasCode ? '' : ' is-empty'), hasCode ? p.cfg.crosshair : '—'));
-      var copy = el('button', 'copy-btn', 'Копировать');
-      copy.type = 'button';
-      copy.disabled = !hasCode;
-      var copyTimer = null;
-      copy.addEventListener('click', function () {
-        if (!hasCode) return;
-        copyText(p.cfg.crosshair).then(function () {
-          copy.textContent = 'Скопировано';
-        }, function () {
-          copy.textContent = 'Не удалось';
-        }).then(function () {
-          clearTimeout(copyTimer);
-          copyTimer = setTimeout(function () { copy.textContent = 'Копировать'; }, 1600);
-        });
-      });
-      xh.appendChild(copy);
-      vc.appendChild(xh);
-      views.appendChild(vc);
-      card.appendChild(views);
-
-      // --- Подвал ---
-      var foot = el('div', 'pc-foot');
-      var wp = el('div', 'pc-weapons');
-      wp.appendChild(el('span', 'lbl', 'Оружие'));
-      if (p.weapons && p.weapons.length) {
-        p.weapons.forEach(function (w) { wp.appendChild(el('span', 'tag', w)); });
-      } else {
-        wp.appendChild(el('span', 'tag is-empty', '—'));
+      var finalStr = formatNumber(m.value, m.decimals, m.grouped) + (m.suffix || '');
+      if (reduceMotion) {
+        node.textContent = finalStr;
+        return;
       }
-      foot.appendChild(wp);
-      var steam = el('a', 'pc-steam', 'Профиль Steam →');
-      steam.href = p.steam;
-      steam.target = '_blank';
-      steam.rel = 'noopener';
-      foot.appendChild(steam);
-      card.appendChild(foot);
-
-      // клик по неактивной карточке — перелистывание на неё
-      card.addEventListener('click', function (e) {
-        if (i !== active) {
-          e.preventDefault();
-          e.stopPropagation();
-          goTo(i);
+      var start = null;
+      var duration = 420;
+      function frame(ts) {
+        if (start === null) start = ts;
+        var p = Math.min(1, (ts - start) / duration);
+        var eased = 1 - Math.pow(1 - p, 3);
+        node.textContent = formatNumber(m.value * eased, m.decimals, m.grouped) + (m.suffix || '');
+        if (p < 1) {
+          node._raf = requestAnimationFrame(frame);
+        } else {
+          node._raf = 0;
+          node.textContent = finalStr;
         }
-      }, true);
-
-      return card;
+      }
+      node._raf = requestAnimationFrame(frame);
     }
 
-    PLAYERS.forEach(function (p, i) {
-      var c = buildCard(p, i);
-      cards.push(c);
-      cardsById[p.id] = c;
-      stage.appendChild(c);
+    function renderMode(mode, shouldAnimate) {
+      currentMode = mode;
+      var cfg = DATA.stats[mode];
+      if (!cfg) return;
 
-      var t = el('button', 'car-tab', pad(i + 1));
-      t.type = 'button';
-      t.title = p.nick;
-      t.setAttribute('aria-label', 'Игрок ' + (i + 1) + ': ' + p.nick);
-      t.addEventListener('click', function () { goTo(i); });
-      tabs.push(t);
-      if (tabsBox) tabsBox.appendChild(t);
+      sw.setAttribute('data-active', mode);
+      tabs.forEach(function (t) {
+        var on = t.getAttribute('data-mode') === mode;
+        t.setAttribute('aria-selected', String(on));
+        t.tabIndex = on ? 0 : -1;
+        if (on && panel) panel.setAttribute('aria-labelledby', t.id);
+      });
+
+      // KPI cards
+      kpiGrid.innerHTML = '';
+      cfg.metrics.forEach(function (m) {
+        var card = el('div', 'kpi-card');
+        var num = el('div', 'kpi-num', formatNumber(m.value, m.decimals, m.grouped) + (m.suffix || ''));
+        card.appendChild(num);
+        card.appendChild(el('div', 'kpi-label', m.label));
+        kpiGrid.appendChild(card);
+        if (shouldAnimate) animateValue(num, m);
+      });
+
+      if (noteEl) {
+        noteEl.textContent = PAUSE ? cfg.notePaused : cfg.noteActive;
+      }
+
+      // Comparison rows (only real player data for this mode)
+      var withStats = [];
+      var withoutStats = [];
+      DATA.players.forEach(function (p, idx) {
+        if (p[mode]) {
+          withStats.push({ player: p, idx: idx, stat: p[mode] });
+        } else {
+          withoutStats.push(p.nick);
+        }
+      });
+
+      withStats.sort(function (a, b) {
+        return (b.stat.ratingNum || 0) - (a.stat.ratingNum || 0);
+      });
+
+      var maxRating = withStats.length ? (withStats[0].stat.ratingNum || 1) : 1;
+
+      if (compareTitle) {
+        compareTitle.textContent = 'Рейтинг состава · ' + (mode === 'premier' ? 'Premier S4' : 'FACEIT S8');
+      }
+      if (compareCount) {
+        compareCount.textContent = withStats.length + ' из ' + DATA.players.length;
+      }
+
+      compareList.innerHTML = '';
+      withStats.forEach(function (entry, rank) {
+        var btn = el('button', 'compare-row' + (rank === 0 ? ' is-leader' : ''));
+        btn.type = 'button';
+        btn.setAttribute('aria-label', 'Открыть карточку игрока ' + entry.player.nick);
+
+        var head = el('div', 'compare-row-head');
+        var who = el('div', 'compare-who');
+        who.appendChild(el('span', 'compare-nick', entry.player.nick));
+        who.appendChild(el('span', 'compare-role', entry.player.role));
+
+        var metrics = el('div', 'compare-metrics');
+        metrics.appendChild(el('span', null, 'WR ' + entry.stat.wr));
+        metrics.appendChild(el('span', null, 'K/D ' + entry.stat.kd));
+        metrics.appendChild(el('b', null, entry.stat.rating));
+
+        head.appendChild(who);
+        head.appendChild(metrics);
+
+        var track = el('div', 'compare-bar-track');
+        var scale = Math.max(0.12, entry.stat.ratingNum / maxRating);
+        var fill = el('div', 'compare-bar-fill');
+        fill.style.transform = 'scaleX(' + scale.toFixed(4) + ')';
+        track.appendChild(fill);
+
+        btn.appendChild(head);
+        btn.appendChild(track);
+
+        btn.addEventListener('click', function () {
+          if (selectPlayerFn) selectPlayerFn(entry.idx, false);
+          var rosterSec = $('#roster');
+          if (rosterSec) rosterSec.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth' });
+        });
+
+        compareList.appendChild(btn);
+      });
+
+      if (compareFoot) {
+        compareFoot.textContent = withoutStats.length
+          ? 'Без данных в этом режиме: ' + withoutStats.join(', ') + '. Нажмите на строку, чтобы открыть профиль.'
+          : 'Нажмите на игрока, чтобы открыть профиль';
+      }
+    }
+
+    tabs.forEach(function (t, i) {
+      t.addEventListener('click', function () {
+        var mode = t.getAttribute('data-mode');
+        if (mode !== currentMode) renderMode(mode, true);
+      });
+      t.addEventListener('keydown', function (e) {
+        if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        var nextIdx = -1;
+        if (e.key === 'ArrowRight') nextIdx = (i + 1) % tabs.length;
+        else if (e.key === 'ArrowLeft') nextIdx = (i + tabs.length - 1) % tabs.length;
+        else if (e.key === 'Home') nextIdx = 0;
+        else if (e.key === 'End') nextIdx = tabs.length - 1;
+        if (nextIdx === -1) return;
+        e.preventDefault();
+        var mode = tabs[nextIdx].getAttribute('data-mode');
+        renderMode(mode, true);
+        tabs[nextIdx].focus();
+      });
     });
 
-    /* ----- состояние ----- */
-    function render() {
-      cards.forEach(function (c, i) {
-        var d = i - active;
-        var ad = Math.abs(d);
-        c.style.setProperty('--d', d);
-        c.style.setProperty('--ad', ad);
-        c.style.zIndex = String(10 - ad);
-        c.classList.toggle('is-active', d === 0);
-        c.classList.toggle('is-far', ad > 2);
-        if (d !== 0 && document.activeElement && c.contains(document.activeElement) && document.activeElement.blur) {
-          document.activeElement.blur();
-        }
-        c.setAttribute('aria-hidden', d === 0 ? 'false' : 'true');
-        var focusables = c.querySelectorAll('button, a');
-        for (var k = 0; k < focusables.length; k++) {
-          focusables[k].tabIndex = d === 0 ? 0 : -1;
-        }
-      });
-      tabs.forEach(function (t, i) {
-        t.setAttribute('aria-current', String(i === active));
-      });
-      if (prevBtn) prevBtn.disabled = active === 0;
-      if (nextBtn) nextBtn.disabled = active === n - 1;
-      if (countEl) countEl.textContent = pad(active + 1) + ' / ' + pad(n);
-      if (live) live.textContent = 'Игрок ' + (active + 1) + ' из ' + n + ': ' + PLAYERS[active].nick;
+    renderMode('premier', false);
+
+    if ('IntersectionObserver' in window && !reduceMotion) {
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) {
+          if (en.isIntersecting && !hasAnimatedOnce) {
+            hasAnimatedOnce = true;
+            renderMode(currentMode, true);
+            io.disconnect();
+          }
+        });
+      }, { threshold: 0.25 });
+      io.observe(kpiGrid);
     }
+  }
 
-    function goTo(i) {
-      i = Math.max(0, Math.min(n - 1, i));
-      if (i === active) return;
-      active = i;
-      render();
-    }
-
-    if (prevBtn) prevBtn.addEventListener('click', function () { goTo(active - 1); });
-    if (nextBtn) nextBtn.addEventListener('click', function () { goTo(active + 1); });
-
-    /* ----- клавиатура ----- */
-    document.addEventListener('keydown', function (e) {
-      if (e.defaultPrevented) return;
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-      if (document.body.classList.contains('no-scroll')) return; // открыт просмотр клипа
-      var t = e.target;
-      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT|VIDEO|AUDIO)$/.test(t.tagName))) return;
-      if (t && t.closest && t.closest('[role="tablist"], .stat-switch, .lightbox')) return;
-      if (t && t.getAttribute && t.getAttribute('role') === 'tab') return;
-      goTo(active + (e.key === 'ArrowRight' ? 1 : -1));
+  /* ==========================================================
+     4. ВИЗУАЛЬНЫЙ РЕНДЕР ПРИЦЕЛА CS2 (CANVAS)
+     ========================================================== */
+  function parseCrosshairCmd(cmd) {
+    var cfg = {
+      size: 2.5,
+      gap: 0,
+      thickness: 0.5,
+      outline: false,
+      dot: false,
+      r: 0,
+      g: 255,
+      b: 0,
+      alpha: 255
+    };
+    if (!cmd) return cfg;
+    cmd.split(';').forEach(function (part) {
+      var m = part.trim().match(/^(\S+)\s+(-?[\d.]+)/);
+      if (!m) return;
+      var k = m[1].toLowerCase();
+      var v = parseFloat(m[2]);
+      if (isNaN(v)) return;
+      if (k === 'cl_crosshairsize') cfg.size = v;
+      else if (k === 'cl_crosshairgap') cfg.gap = v;
+      else if (k === 'cl_crosshairthickness') cfg.thickness = v;
+      else if (k === 'cl_crosshair_drawoutline') cfg.outline = v > 0;
+      else if (k === 'cl_crosshairdot') cfg.dot = v > 0;
+      else if (k === 'cl_crosshaircolor_r') cfg.r = Math.max(0, Math.min(255, v));
+      else if (k === 'cl_crosshaircolor_g') cfg.g = Math.max(0, Math.min(255, v));
+      else if (k === 'cl_crosshaircolor_b') cfg.b = Math.max(0, Math.min(255, v));
+      else if (k === 'cl_crosshairalpha') cfg.alpha = Math.max(40, Math.min(255, v));
     });
+    return cfg;
+  }
 
-    /* ----- колесо мыши (cooldown) ----- */
-    var lastWheel = 0;
-    stage.addEventListener('wheel', function (e) {
-      if (e.ctrlKey) return;
-      var delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-      if (Math.abs(delta) < 4) return;
-      var next = active + (delta > 0 ? 1 : -1);
-      if (next < 0 || next > n - 1) return; // на краях отдаём прокрутку странице
-      e.preventDefault();
-      var now = Date.now();
-      if (now - lastWheel < WHEEL_COOLDOWN_MS) return;
-      lastWheel = now;
-      goTo(next);
-    }, { passive: false });
+  function drawCrosshairCanvas(canvas, cmd) {
+    if (!canvas) return;
+    var ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var rect = canvas.getBoundingClientRect();
+    var w = Math.max(200, Math.round(rect.width || (canvas.parentElement && canvas.parentElement.clientWidth) || 360));
+    var h = Math.max(100, Math.round(rect.height || 120));
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
 
-    /* ----- свайп ----- */
-    var tx = 0, ty = 0, tracking = false;
-    stage.addEventListener('touchstart', function (e) {
-      if (e.touches.length !== 1) { tracking = false; return; }
-      tracking = true;
-      tx = e.touches[0].clientX;
-      ty = e.touches[0].clientY;
-    }, { passive: true });
-    stage.addEventListener('touchcancel', function () { tracking = false; }, { passive: true });
-    stage.addEventListener('touchend', function (e) {
-      if (!tracking) return;
-      tracking = false;
-      if (!e.changedTouches || !e.changedTouches.length) return;
-      var t = e.changedTouches[0];
-      var dx = t.clientX - tx;
-      var dy = t.clientY - ty;
-      if (Math.abs(dx) > SWIPE_THRESHOLD && Math.abs(dx) > Math.abs(dy) * 1.2) {
-        goTo(active + (dx < 0 ? 1 : -1));
-      }
-    }, { passive: true });
+    var isLightWall = !!(canvas.parentElement && canvas.parentElement.classList.contains('is-light-wall'));
+    var cx = Math.round(w / 2);
+    var cy = Math.round(h / 2);
 
-    /* ----- статусы Steam (Cloudflare Worker) ----- */
-    function setStatus(card, w) {
-      var st = card.querySelector('.pc-status');
-      var txt = st && st.querySelector('.st-text');
-      if (!st || !txt) return;
-      var label = String(w.label || '').trim();
-      var low = label.toLowerCase();
-      var cls = 'st-offline';
-      var text = 'OFFLINE';
+    // Subtle technical hairline calibration ticks (strict monochrome)
+    ctx.strokeStyle = isLightWall ? 'rgba(0, 0, 0, 0.14)' : 'rgba(255, 255, 255, 0.12)';
+    ctx.lineWidth = 1;
 
-      if (low === 'in game' || w.inGame) {
-        cls = 'st-ingame';
-        var g = shortGame(w.inGame);
-        text = 'IN-GAME' + (g ? ': ' + g : '');
-      } else if (low === 'online') {
-        cls = 'st-online';
-        text = 'ONLINE';
-      } else if (label && low !== 'offline') {
-        cls = 'st-online';
-        text = label.toUpperCase();
-      }
-      st.className = 'pc-status ' + cls;
-      txt.textContent = text;
+    // Reference circle
+    ctx.beginPath();
+    ctx.arc(cx, cy, 32, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 4 cardinal hairline ticks outside the ring
+    ctx.beginPath();
+    ctx.moveTo(cx - 44, cy + 0.5);
+    ctx.lineTo(cx - 36, cy + 0.5);
+    ctx.moveTo(cx + 36, cy + 0.5);
+    ctx.lineTo(cx + 44, cy + 0.5);
+    ctx.moveTo(cx + 0.5, cy - 44);
+    ctx.lineTo(cx + 0.5, cy - 36);
+    ctx.moveTo(cx + 0.5, cy + 36);
+    ctx.lineTo(cx + 0.5, cy + 44);
+    ctx.stroke();
+
+    // 4 subtle corner frame marks
+    var m = 12;
+    var arm = 8;
+    ctx.beginPath();
+    ctx.moveTo(m + 0.5, m + arm); ctx.lineTo(m + 0.5, m + 0.5); ctx.lineTo(m + arm, m + 0.5);
+    ctx.moveTo(w - m - arm, m + 0.5); ctx.lineTo(w - m - 0.5, m + 0.5); ctx.lineTo(w - m - 0.5, m + arm);
+    ctx.moveTo(m + 0.5, h - m - arm); ctx.lineTo(m + 0.5, h - m - 0.5); ctx.lineTo(m + arm, h - m - 0.5);
+    ctx.moveTo(w - m - arm, h - m - 0.5); ctx.lineTo(w - m - 0.5, h - m - 0.5); ctx.lineTo(w - m - 0.5, h - m - arm);
+    ctx.stroke();
+
+    var p = parseCrosshairCmd(cmd);
+    var scale = 3.2;
+    var len = Math.max(4, Math.round(p.size * scale));
+    var thick = Math.max(2, Math.round(p.thickness * 3.5));
+    var gap = Math.max(1, Math.round((p.gap + 4) * 1.4));
+    var halfT = Math.floor(thick / 2);
+
+    var rects = [
+      [cx - gap - len, cy - halfT, len, thick],
+      [cx + gap, cy - halfT, len, thick],
+      [cx - halfT, cy - gap - len, thick, len],
+      [cx - halfT, cy + gap, thick, len]
+    ];
+    if (p.dot) {
+      rects.push([cx - halfT, cy - halfT, thick, thick]);
     }
 
-    function setAvatar(card, url, nick) {
+    if (p.outline) {
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.92)';
+      rects.forEach(function (r) {
+        ctx.fillRect(r[0] - 1, r[1] - 1, r[2] + 2, r[3] + 2);
+      });
+    }
+
+    // Strict monochrome preview (copied CS2 console code keeps player's real RGB values)
+    var alpha = (p.alpha / 255).toFixed(2);
+    ctx.fillStyle = (!p.outline && isLightWall)
+      ? 'rgba(17, 17, 17, ' + alpha + ')'
+      : 'rgba(255, 255, 255, ' + alpha + ')';
+    rects.forEach(function (r) {
+      ctx.fillRect(r[0], r[1], r[2], r[3]);
+    });
+  }
+
+  /* ==========================================================
+     5. РОСТЕР-ШОУКЕЙС + ЖИВЫЕ СТАТУСЫ STEAM
+     ========================================================== */
+  function initRoster() {
+    var bar = $('#rosterBar');
+    var stage = $('#rosterStage');
+    var prevBtn = $('#rosterPrev');
+    var nextBtn = $('#rosterNext');
+    var counterEl = $('#rosterCounter');
+    if (!bar || !stage) return;
+
+    var pills = [];
+    var n = DATA.players.length;
+
+    function buildAvatarImg(container, url, nick) {
       if (!isSafeUrl(url)) return;
-      var photo = card.querySelector('.pc-photo');
-      if (!photo) return;
-      var existing = photo.querySelector('img');
+      var existing = container.querySelector('img');
       if (existing) {
         if (existing.getAttribute('src') === url) return;
         existing.remove();
@@ -433,442 +600,610 @@
       img.referrerPolicy = 'no-referrer';
       img.addEventListener('load', function () {
         img.classList.add('loaded');
-        var letter = photo.querySelector('.ph-letter');
-        if (letter) letter.style.display = 'none';
+        var letter = container.querySelector('.av-letter');
+        if (letter) letter.style.opacity = '0';
       });
       img.addEventListener('error', function () {
         img.remove();
-        var letter = photo.querySelector('.ph-letter');
-        if (letter && !photo.querySelector('img.loaded')) letter.style.display = '';
       });
       img.src = url;
-      photo.insertBefore(img, photo.firstChild);
+      container.appendChild(img);
     }
 
-    function updateOnlineCount() {
-      var countEl = document.getElementById('onlineCount');
-      var totalEl = document.getElementById('onlineTotal');
-      if (!countEl) return;
-      var online = 0, ingame = 0;
-      cards.forEach(function (c) {
-        var st = c.querySelector('.pc-status');
-        if (!st) return;
-        if (st.classList.contains('st-ingame')) { online++; ingame++; }
-        else if (st.classList.contains('st-online')) online++;
+    // Build 4 player selector tabs
+    bar.innerHTML = '';
+    DATA.players.forEach(function (p, i) {
+      var pill = el('button', 'roster-pill');
+      pill.type = 'button';
+      pill.setAttribute('role', 'tab');
+      pill.setAttribute('aria-selected', String(i === activePlayerIndex));
+      pill.dataset.playerId = p.id;
+
+      var av = el('div', 'rp-avatar');
+      av.appendChild(el('span', 'av-letter', p.nick.charAt(0).toUpperCase()));
+      pill.appendChild(av);
+
+      var info = el('div', 'rp-info');
+      var nickRow = el('div', 'rp-nick-row');
+      nickRow.appendChild(el('span', 'status-dot is-loading'));
+      nickRow.appendChild(el('span', 'rp-nick', p.nick));
+      info.appendChild(nickRow);
+      info.appendChild(el('span', 'rp-role', p.role));
+      pill.appendChild(info);
+
+      pill.addEventListener('click', function () {
+        selectPlayer(i, false);
       });
-      countEl.textContent = String(online);
-      if (totalEl) totalEl.textContent = String(cards.length);
-      var li = countEl.closest('.hm-online');
-      if (li) {
-        li.classList.toggle('has-online', online > 0);
-        li.classList.toggle('has-ingame', ingame > 0);
+
+      bar.appendChild(pill);
+      pills.push(pill);
+    });
+
+    function hasAnyCfg(cfg) {
+      if (!cfg) return false;
+      return !!(cfg.sens || cfg.dpi || cfg.res || cfg.maps || cfg.crosshair);
+    }
+
+    function buildStatBlock(title, s) {
+      var box = el('div', 'stat-block');
+      var head = el('div', 'stat-block-head');
+      head.appendChild(el('span', 'stat-block-label', title));
+      head.appendChild(el('span', 'stat-block-rating', s.rating));
+      box.appendChild(head);
+
+      var tri = el('div', 'stat-tri');
+      [['Win rate', s.wr], ['K/D', s.kd], ['HS%', s.hs]].forEach(function (item) {
+        var cell = el('div', 'stat-mini-box');
+        cell.appendChild(el('div', 'v', item[1]));
+        cell.appendChild(el('div', 'l', item[0]));
+        tri.appendChild(cell);
+      });
+      box.appendChild(tri);
+      return box;
+    }
+
+    function renderActivePlayer() {
+      var p = DATA.players[activePlayerIndex];
+      var st = steamState[p.id];
+
+      pills.forEach(function (pill, idx) {
+        var on = idx === activePlayerIndex;
+        pill.setAttribute('aria-selected', String(on));
+        pill.tabIndex = on ? 0 : -1;
+      });
+
+      if (prevBtn) prevBtn.disabled = activePlayerIndex === 0;
+      if (nextBtn) nextBtn.disabled = activePlayerIndex === n - 1;
+      if (counterEl) counterEl.textContent = pad(activePlayerIndex + 1) + ' / ' + pad(n);
+
+      var panel = el('article', 'player-panel');
+      panel.dataset.playerId = p.id;
+
+      // Left column: Identity
+      var left = el('div', 'player-identity');
+      var heroRow = el('div', 'player-hero-row');
+
+      var avLg = el('div', 'player-avatar-lg');
+      avLg.appendChild(el('span', 'av-letter', p.nick.charAt(0).toUpperCase()));
+      if (st.avatar) buildAvatarImg(avLg, st.avatar, p.nick);
+      heroRow.appendChild(avLg);
+
+      var metaHead = el('div', 'player-meta-head');
+      var statusLine = el('span', 'player-status-pill is-' + st.status);
+      statusLine.appendChild(el('span', 'status-dot is-' + st.status));
+      statusLine.appendChild(el('span', 'st-label', st.text));
+      metaHead.appendChild(statusLine);
+      metaHead.appendChild(el('h3', 'player-nick', p.nick));
+      metaHead.appendChild(el('div', 'player-role-label', p.role));
+      heroRow.appendChild(metaHead);
+      left.appendChild(heroRow);
+
+      left.appendChild(el('p', 'player-quote', p.quote));
+
+      var wWrap = el('div', 'player-weapons-wrap');
+      wWrap.appendChild(el('span', 'sub-label', 'Сигнатурное оружие'));
+      var wList = el('div', 'weapons-list');
+      (p.weapons || []).forEach(function (w) {
+        wList.appendChild(el('span', 'weapon-tag', w));
+      });
+      wWrap.appendChild(wList);
+      left.appendChild(wWrap);
+
+      var steamLink = el('a', 'player-steam-link');
+      steamLink.href = p.steam;
+      steamLink.target = '_blank';
+      steamLink.rel = 'noopener';
+      steamLink.appendChild(el('span', null, 'Профиль Steam'));
+      steamLink.appendChild(createIcon('arrow-up-right'));
+      left.appendChild(steamLink);
+
+      // Right column: Stats / CFG Tabs
+      var right = el('div', 'player-detail-col');
+
+      var subSwitch = el('div', 'segmented player-subswitch');
+      subSwitch.setAttribute('data-active', activePlayerView);
+      subSwitch.appendChild(el('span', 'segmented-thumb'));
+
+      var bProfile = el('button', null, 'Профиль');
+      var bCfg = el('button', null, 'CFG и прицел');
+      bProfile.type = bCfg.type = 'button';
+      bProfile.setAttribute('aria-pressed', String(activePlayerView === 'profile'));
+      bCfg.setAttribute('aria-pressed', String(activePlayerView === 'cfg'));
+      subSwitch.appendChild(bProfile);
+      subSwitch.appendChild(bCfg);
+      right.appendChild(subSwitch);
+
+      var viewMount = el('div', 'player-view-mount');
+      right.appendChild(viewMount);
+
+      function renderRightView(view) {
+        activePlayerView = view;
+        subSwitch.setAttribute('data-active', view);
+        bProfile.setAttribute('aria-pressed', String(view === 'profile'));
+        bCfg.setAttribute('aria-pressed', String(view === 'cfg'));
+        viewMount.innerHTML = '';
+
+        if (view === 'profile') {
+          if (p.premier) viewMount.appendChild(buildStatBlock('CS2 Premier · Сезон 4', p.premier));
+          if (p.faceit) viewMount.appendChild(buildStatBlock('FACEIT · Сезон 8', p.faceit));
+          if (!p.premier && !p.faceit) {
+            var emptySt = el('div', 'empty-state');
+            var emptyStIcon = el('div', 'empty-icon');
+            emptyStIcon.appendChild(createIcon('bar-chart-2'));
+            emptySt.appendChild(emptyStIcon);
+            emptySt.appendChild(el('h4', null, 'Статистика пока не собрана'));
+            emptySt.appendChild(el('p', null, 'У игрока нет записанных показателей Premier S4 и FACEIT S8'));
+            viewMount.appendChild(emptySt);
+          }
+          return;
+        }
+
+        // CFG view
+        if (!hasAnyCfg(p.cfg)) {
+          var emptyCfg = el('div', 'empty-state');
+          var emptyCfgIcon = el('div', 'empty-icon');
+          emptyCfgIcon.appendChild(createIcon('crosshair'));
+          emptyCfg.appendChild(emptyCfgIcon);
+          emptyCfg.appendChild(el('h4', null, 'Конфиг пока не добавлен'));
+          emptyCfg.appendChild(el('p', null, 'Чувствительность, разрешение и код прицела появятся, когда игрок поделится .cfg'));
+          viewMount.appendChild(emptyCfg);
+          return;
+        }
+
+        var specs = [];
+        if (p.cfg.sens) specs.push(['Чувствительность', p.cfg.sens]);
+        if (p.cfg.dpi) specs.push(['DPI мыши', p.cfg.dpi]);
+        if (p.cfg.res) specs.push(['Разрешение', p.cfg.res]);
+        if (p.cfg.maps) specs.push(['Любимые карты', Array.isArray(p.cfg.maps) ? p.cfg.maps.join(', ') : p.cfg.maps]);
+
+        if (specs.length) {
+          var grid = el('div', 'cfg-specs');
+          specs.forEach(function (pair) {
+            var tile = el('div', 'cfg-spec-tile');
+            tile.appendChild(el('span', 'k', pair[0]));
+            tile.appendChild(el('span', 'v', pair[1]));
+            grid.appendChild(tile);
+          });
+          viewMount.appendChild(grid);
+        }
+
+        if (p.cfg.crosshair) {
+          var xh = el('div', 'xh-card');
+          var xhHead = el('div', 'xh-head');
+          xhHead.appendChild(el('span', 'sub-label', 'Превью прицела CS2'));
+
+          var bgToggle = el('div', 'xh-bg-toggle');
+          var btnDark = el('button', 'xh-bg-btn' + (activeCrosshairWall === 'dark' ? ' active' : ''), 'Тёмный');
+          var btnLight = el('button', 'xh-bg-btn' + (activeCrosshairWall === 'light' ? ' active' : ''), 'Светлый');
+          btnDark.type = btnLight.type = 'button';
+          bgToggle.appendChild(btnDark);
+          bgToggle.appendChild(btnLight);
+          xhHead.appendChild(bgToggle);
+          xh.appendChild(xhHead);
+
+          var previewBox = el('div', 'xh-preview' + (activeCrosshairWall === 'light' ? ' is-light-wall' : ''));
+          var canvas = document.createElement('canvas');
+          canvas.setAttribute('aria-label', 'Визуализация прицела игрока ' + p.nick);
+          previewBox.appendChild(canvas);
+          xh.appendChild(previewBox);
+
+          var redrawCrosshair = function () {
+            if (document.body.contains(canvas)) {
+              drawCrosshairCanvas(canvas, p.cfg.crosshair);
+            } else {
+              window.removeEventListener('resize', redrawCrosshair);
+            }
+          };
+
+          btnDark.addEventListener('click', function () {
+            activeCrosshairWall = 'dark';
+            previewBox.classList.remove('is-light-wall');
+            btnDark.classList.add('active');
+            btnLight.classList.remove('active');
+            redrawCrosshair();
+          });
+          btnLight.addEventListener('click', function () {
+            activeCrosshairWall = 'light';
+            previewBox.classList.add('is-light-wall');
+            btnLight.classList.add('active');
+            btnDark.classList.remove('active');
+            redrawCrosshair();
+          });
+
+          xh.appendChild(el('code', 'xh-code', p.cfg.crosshair));
+
+          var copyBtn = el('button', 'btn-ctrl btn-ctrl-light xh-copy-btn', 'Копировать код прицела');
+          copyBtn.type = 'button';
+          var copyTimer = null;
+          copyBtn.addEventListener('click', function () {
+            copyText(p.cfg.crosshair).then(function () {
+              copyBtn.textContent = 'Скопировано';
+            }, function () {
+              copyBtn.textContent = 'Не удалось скопировать';
+            }).then(function () {
+              clearTimeout(copyTimer);
+              copyTimer = setTimeout(function () {
+                copyBtn.textContent = 'Копировать код прицела';
+              }, 1800);
+            });
+          });
+          xh.appendChild(copyBtn);
+          viewMount.appendChild(xh);
+
+          requestAnimationFrame(redrawCrosshair);
+          window.addEventListener('resize', redrawCrosshair);
+        }
+      }
+
+      bProfile.addEventListener('click', function () { renderRightView('profile'); });
+      bCfg.addEventListener('click', function () { renderRightView('cfg'); });
+      renderRightView(activePlayerView);
+
+      panel.appendChild(left);
+      panel.appendChild(right);
+
+      stage.innerHTML = '';
+      stage.appendChild(panel);
+    }
+
+    function selectPlayer(idx, focusPill) {
+      idx = Math.max(0, Math.min(n - 1, idx));
+      activePlayerIndex = idx;
+      renderActivePlayer();
+      if (focusPill && pills[idx]) pills[idx].focus();
+      if (pills[idx] && pills[idx].scrollIntoView && window.innerWidth <= 640) {
+        pills[idx].scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
       }
     }
 
-    function applyStatuses(list) {
-      list.forEach(function (w) {
-        if (!w || !w.id) return;
-        var card = cardsById[String(w.id)];
-        if (!card) return;
-        setStatus(card, w);
-        setAvatar(card, w.avatar, card.getAttribute('aria-label'));
-      });
-      markUnloadedOffline();
-    }
+    selectPlayerFn = selectPlayer;
 
-    function markUnloadedOffline() {
-      cards.forEach(function (c) {
-        var st = c.querySelector('.pc-status');
-        var txt = st && st.querySelector('.st-text');
-        if (st && st.classList.contains('st-loading')) {
-          st.className = 'pc-status st-offline';
-          if (txt) txt.textContent = 'OFFLINE';
+    if (prevBtn) prevBtn.addEventListener('click', function () { selectPlayer(activePlayerIndex - 1, false); });
+    if (nextBtn) nextBtn.addEventListener('click', function () { selectPlayer(activePlayerIndex + 1, false); });
+
+    // Keyboard navigation on roster tabs
+    bar.addEventListener('keydown', function (e) {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        selectPlayer((activePlayerIndex + 1) % n, true);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        selectPlayer((activePlayerIndex + n - 1) % n, true);
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        selectPlayer(0, true);
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        selectPlayer(n - 1, true);
+      }
+    });
+
+    // Touch swipe on showcase panel
+    var tx = 0, ty = 0, tracking = false;
+    stage.addEventListener('touchstart', function (e) {
+      if (e.touches.length !== 1) { tracking = false; return; }
+      tracking = true;
+      tx = e.touches[0].clientX;
+      ty = e.touches[0].clientY;
+    }, { passive: true });
+    stage.addEventListener('touchcancel', function () { tracking = false; }, { passive: true });
+    stage.addEventListener('touchend', function (e) {
+      if (!tracking || !e.changedTouches || !e.changedTouches.length) return;
+      tracking = false;
+      var t = e.changedTouches[0];
+      var dx = t.clientX - tx;
+      var dy = t.clientY - ty;
+      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+        selectPlayer(activePlayerIndex + (dx < 0 ? 1 : -1), false);
+      }
+    }, { passive: true });
+
+    // Update UI when Steam Worker returns statuses
+    function updateLiveUI() {
+      var onlineCount = 0;
+      var ingameCount = 0;
+      var ingameNicks = [];
+
+      DATA.players.forEach(function (p, i) {
+        var st = steamState[p.id];
+        if (st.status === 'ingame') {
+          onlineCount++;
+          ingameCount++;
+          ingameNicks.push(p.nick);
+        } else if (st.status === 'online') {
+          onlineCount++;
+        }
+
+        // Update tab dot + mini avatar
+        var pill = pills[i];
+        if (pill) {
+          var dot = pill.querySelector('.status-dot');
+          if (dot) dot.className = 'status-dot is-' + st.status;
+          if (st.avatar) {
+            var av = pill.querySelector('.rp-avatar');
+            if (av) buildAvatarImg(av, st.avatar, p.nick);
+          }
         }
       });
-      updateOnlineCount();
+
+      // Update active card live status + avatar without re-animating entire card
+      var activeCard = stage.querySelector('.player-panel');
+      var curPlayer = DATA.players[activePlayerIndex];
+      if (activeCard && curPlayer) {
+        var curSt = steamState[curPlayer.id];
+        var stPill = activeCard.querySelector('.player-status-pill');
+        if (stPill) {
+          stPill.className = 'player-status-pill is-' + curSt.status;
+          var dotEl = stPill.querySelector('.status-dot');
+          var lblEl = stPill.querySelector('.st-label');
+          if (dotEl) dotEl.className = 'status-dot is-' + curSt.status;
+          if (lblEl) lblEl.textContent = curSt.text;
+        }
+        if (curSt.avatar) {
+          var lgAv = activeCard.querySelector('.player-avatar-lg');
+          if (lgAv) buildAvatarImg(lgAv, curSt.avatar, curPlayer.nick);
+        }
+      }
+
+      // Global counters: nav, mobile drawer, hero telemetry, roster header
+      var totalStr = String(n);
+      var onlineStr = String(onlineCount);
+      var stateCls = ingameCount > 0 ? 'is-ingame' : (onlineCount > 0 ? 'is-online' : 'is-offline');
+
+      ['onlineCount', 'navOnlineCount', 'mobileOnlineCount'].forEach(function (id) {
+        var elNode = document.getElementById(id);
+        if (elNode) elNode.textContent = onlineStr;
+      });
+      ['onlineTotal', 'navOnlineTotal', 'mobileOnlineTotal'].forEach(function (id) {
+        var elNode = document.getElementById(id);
+        if (elNode) elNode.textContent = totalStr;
+      });
+
+      ['navOnlinePill', 'mobileOnlineBox', 'heroOnlineCell', 'rosterLiveSummary'].forEach(function (id) {
+        var box = document.getElementById(id);
+        if (!box) return;
+        box.classList.remove('is-ingame', 'is-online', 'is-offline');
+        box.classList.add(stateCls);
+      });
+
+      var summaryText = $('#rosterLiveText');
+      if (summaryText) {
+        if (ingameCount > 0) {
+          summaryText.textContent = 'Сейчас в игре: ' + ingameNicks.join(', ');
+        } else if (onlineCount > 0) {
+          summaryText.textContent = 'В сети Steam: ' + onlineCount + ' из ' + n;
+        } else {
+          summaryText.textContent = 'Сейчас все офлайн в Steam';
+        }
+      }
     }
 
+    updateRosterLiveUIFn = updateLiveUI;
+    renderActivePlayer();
+  }
+
+  /* ==========================================================
+     6. CLOUDFLARE WORKER (STEAM STATUS)
+     ========================================================== */
+  function initSteamWorker() {
     var inFlight = false;
+    var loadedOnce = false;
     var lastFetchAt = 0;
 
+    function applyPlayers(list) {
+      var seen = {};
+      list.forEach(function (w) {
+        if (!w || !w.id) return;
+        var id = String(w.id);
+        if (!steamState[id]) return;
+        seen[id] = true;
+        var label = String(w.label || '').trim();
+        var low = label.toLowerCase();
+
+        var status = 'offline';
+        var text = 'Офлайн';
+        if (low === 'in game' || w.inGame) {
+          status = 'ingame';
+          var g = shortGame(w.inGame);
+          text = 'В игре' + (g ? ': ' + g : '');
+        } else if (low === 'online') {
+          status = 'online';
+          text = 'Онлайн';
+        } else if (label && low !== 'offline') {
+          status = 'online';
+          text = localizeSteamLabel(label);
+        }
+
+        steamState[id].status = status;
+        steamState[id].text = text;
+        if (isSafeUrl(w.avatar)) steamState[id].avatar = w.avatar;
+      });
+
+      Object.keys(steamState).forEach(function (id) {
+        if (!seen[id] && steamState[id].status === 'loading') {
+          steamState[id].status = 'offline';
+          steamState[id].text = 'Офлайн';
+        }
+      });
+
+      if (updateRosterLiveUIFn) updateRosterLiveUIFn();
+    }
+
+    function markAllOfflineIfUnloaded() {
+      if (loadedOnce) return;
+      Object.keys(steamState).forEach(function (id) {
+        if (steamState[id].status === 'loading') {
+          steamState[id].status = 'offline';
+          steamState[id].text = 'Офлайн';
+        }
+      });
+      if (updateRosterLiveUIFn) updateRosterLiveUIFn();
+    }
+
     function fetchStatuses() {
-      if (inFlight) return;
+      if (inFlight || !DATA.STEAM_WORKER_URL) return;
       inFlight = true;
       lastFetchAt = Date.now();
       var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, FETCH_TIMEOUT_MS);
-      return fetch(WORKER_URL, ctrl ? { signal: ctrl.signal } : undefined)
+      var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, DATA.FETCH_TIMEOUT_MS || 8000);
+
+      fetch(DATA.STEAM_WORKER_URL, ctrl ? { signal: ctrl.signal } : undefined)
         .then(function (r) {
           if (!r.ok) throw new Error('HTTP ' + r.status);
           return r.json();
         })
-        .then(function (data) {
+        .then(function (payload) {
           clearTimeout(timer);
           inFlight = false;
-          if (!data || data.error || !Array.isArray(data.players)) throw new Error('bad payload');
-          applyStatuses(data.players);
-          statusLoaded = true;
+          if (!payload || payload.error || !Array.isArray(payload.players)) throw new Error('bad payload');
+          loadedOnce = true;
+          applyPlayers(payload.players);
         })
         .catch(function () {
           clearTimeout(timer);
           inFlight = false;
-          // если данные уже были — оставляем последние известные статусы
-          if (!statusLoaded) markUnloadedOffline();
+          markAllOfflineIfUnloaded();
         });
     }
 
-    render();
     fetchStatuses();
-    setInterval(function () { if (!document.hidden) fetchStatuses(); }, REFRESH_MS);
+    setInterval(function () {
+      if (!document.hidden) fetchStatuses();
+    }, DATA.REFRESH_MS || 60000);
+
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden && Date.now() - lastFetchAt > 15000) fetchStatuses();
     });
   }
 
   /* ==========================================================
-     ОСТАЛЬНЫЕ ИНТЕРАКТИВЫ
+     7. ГАЛЕРЕЯ И ЛАЙТБОКС
      ========================================================== */
-
-  // Появление блоков при скролле
-  function initReveal() {
-    var targets = document.querySelectorAll('.reveal, .reveal-group');
-    if (!('IntersectionObserver' in window) || !targets.length) {
-      targets.forEach(function (t) { t.classList.add('is-visible'); });
-      return;
-    }
-    var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (en) {
-        if (en.isIntersecting) {
-          en.target.classList.add('is-visible');
-          io.unobserve(en.target);
-        }
-      });
-    }, { threshold: 0.05, rootMargin: '0px 0px -24px 0px' });
-    targets.forEach(function (t) { io.observe(t); });
-  }
-
-  // Постеры видео
-  function initPosters() {
-    document.querySelectorAll('.clip-poster').forEach(function (poster) {
-      var video = document.getElementById(poster.getAttribute('data-video-target'));
-      if (!video) return;
-      poster.addEventListener('click', function () {
-        poster.classList.add('hidden');
-        var pr = video.play();
-        if (pr && pr.catch) pr.catch(function () { poster.classList.remove('hidden'); });
-      });
-      video.addEventListener('ended', function () {
-        poster.classList.remove('hidden');
-        video.currentTime = 0;
-      });
-    });
-  }
-
-  // Прогресс скролла
-  function initProgress() {
-    var bar = document.getElementById('scrollProgress');
-    if (!bar) return;
-    function update() {
-      var h = document.documentElement.scrollHeight - window.innerHeight;
-      var ratio = h > 0 ? Math.max(0, Math.min(1, window.scrollY / h)) : 0;
-      bar.style.transform = 'scaleX(' + ratio.toFixed(4) + ')';
-    }
-    window.addEventListener('scroll', update, { passive: true });
-    window.addEventListener('resize', update);
-    update();
-  }
-
-  // Бургер-меню
-  function initBurger() {
-    var burger = document.getElementById('burgerBtn');
-    var links = document.getElementById('navlinks');
-    if (!burger || !links) return;
-    function close() {
-      if (!links.classList.contains('open')) return;
-      links.classList.remove('open');
-      burger.classList.remove('open');
-      burger.setAttribute('aria-expanded', 'false');
-      burger.setAttribute('aria-label', 'Открыть меню');
-    }
-    burger.addEventListener('click', function () {
-      var open = links.classList.toggle('open');
-      burger.classList.toggle('open', open);
-      burger.setAttribute('aria-expanded', String(open));
-      burger.setAttribute('aria-label', open ? 'Закрыть меню' : 'Открыть меню');
-    });
-    links.querySelectorAll('a').forEach(function (a) { a.addEventListener('click', close); });
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && links.classList.contains('open')) {
-        close();
-        burger.focus();
-      }
-    });
-    document.addEventListener('click', function (e) {
-      if (!links.classList.contains('open')) return;
-      if (e.target && e.target.closest && e.target.closest('header')) return;
-      close();
-    });
-    window.addEventListener('resize', function () { if (window.innerWidth > 860) close(); });
-  }
-
-  // Scrollspy
-  function initScrollspy() {
-    var navLinks = document.querySelectorAll('.navlinks a');
-    var items = [];
-    navLinks.forEach(function (link) {
-      var id = link.getAttribute('href');
-      if (id && id.charAt(0) === '#') {
-        var s = document.querySelector(id);
-        if (s) items.push({ el: s, link: link });
-      }
-    });
-    if (!items.length || !('IntersectionObserver' in window)) return;
-    var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (en) {
-        if (!en.isIntersecting) return;
-        var m = items.filter(function (x) { return x.el === en.target; })[0];
-        if (!m) return;
-        navLinks.forEach(function (l) { l.classList.remove('active'); });
-        m.link.classList.add('active');
-      });
-    }, { rootMargin: '-45% 0px -50% 0px', threshold: 0 });
-    items.forEach(function (x) { io.observe(x.el); });
-  }
-
-  // Счётчики
-  function initCountup() {
-    var targets = document.querySelectorAll('.num[data-target]');
-    if (!targets.length || reduceMotion) return;
-
-    function fmt(v, dec, grouped) {
-      if (grouped) return Math.round(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
-      return v.toFixed(dec);
-    }
-    function cancelNode(node) {
-      if (node && node._countRaf) {
-        cancelAnimationFrame(node._countRaf);
-        node._countRaf = 0;
-      }
-    }
-    function animate(node) {
-      cancelNode(node);
-      var target = parseFloat(node.getAttribute('data-target'));
-      if (isNaN(target)) return;
-      var dec = parseInt(node.getAttribute('data-decimals') || '0', 10);
-      var grouped = node.getAttribute('data-grouped') === 'true';
-      var suffix = node.getAttribute('data-suffix') || '';
-      var start = null, duration = 1300;
-      function frame(ts) {
-        if (start === null) start = ts;
-        var p = Math.min((ts - start) / duration, 1);
-        var eased = 1 - Math.pow(1 - p, 3);
-        node.textContent = fmt(target * eased, dec, grouped) + suffix;
-        if (p < 1) {
-          node._countRaf = requestAnimationFrame(frame);
-        } else {
-          node._countRaf = 0;
-          node.textContent = fmt(target, dec, grouped) + suffix;
-        }
-      }
-      node._countRaf = requestAnimationFrame(frame);
-    }
-
-    var io = null;
-    if (!('IntersectionObserver' in window)) {
-      targets.forEach(animate);
-    } else {
-      io = new IntersectionObserver(function (entries) {
-        entries.forEach(function (en) {
-          if (en.isIntersecting) { animate(en.target); io.unobserve(en.target); }
-        });
-      }, { threshold: 0.4 });
-      targets.forEach(function (t) { io.observe(t); });
-    }
-
-    // повторный пересчёт (переключатель Premier / FACEIT)
-    window.D1L_recount = function (root) {
-      if (!root) return;
-      root.querySelectorAll('.num[data-target]').forEach(function (n) {
-        if (io) io.unobserve(n);
-        animate(n);
-      });
-    };
-  }
-
-  // Переключатель статистики: CS2 Premier / FACEIT
-  function initStatSwitch() {
-    var sw = document.querySelector('.stat-switch');
-    if (!sw) return;
-    var tabs = Array.prototype.slice.call(sw.querySelectorAll('[role="tab"]'));
-    var panels = Array.prototype.slice.call(document.querySelectorAll('.stat-panel'));
-    if (!tabs.length || !panels.length) return;
-
-    function select(name, focus) {
-      tabs.forEach(function (t) {
-        var on = t.getAttribute('data-panel') === name;
-        t.setAttribute('aria-selected', String(on));
-        t.tabIndex = on ? 0 : -1;
-        if (on && focus) t.focus();
-      });
-      panels.forEach(function (p) {
-        var on = p.getAttribute('data-panel') === name;
-        if (on && p.hidden) {
-          var group = p.closest('.reveal-group');
-          if (group) group.classList.add('is-visible');
-          p.hidden = false;
-          clearTimeout(p._enterTimer);
-          p.classList.remove('is-entering');
-          if (!reduceMotion) {
-            void p.offsetWidth;
-            p.classList.add('is-entering');
-            p._enterTimer = setTimeout(function () {
-              p.classList.remove('is-entering');
-            }, 750);
-          }
-          if (window.D1L_recount) window.D1L_recount(p);
-        } else if (!on) {
-          clearTimeout(p._enterTimer);
-          p.classList.remove('is-entering');
-          p.querySelectorAll('.num[data-target]').forEach(function (n) {
-            if (n._countRaf) {
-              cancelAnimationFrame(n._countRaf);
-              n._countRaf = 0;
-            }
-          });
-          p.hidden = true;
-        }
-      });
-      sw.setAttribute('data-active', name);
-    }
-
-    tabs.forEach(function (t, i) {
-      t.addEventListener('click', function () { select(t.getAttribute('data-panel')); });
-      t.addEventListener('keydown', function (e) {
-        if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-        var nextIdx = -1;
-        if (e.key === 'ArrowRight') nextIdx = (i + 1) % tabs.length;
-        else if (e.key === 'ArrowLeft') nextIdx = (i + tabs.length - 1) % tabs.length;
-        else if (e.key === 'Home') nextIdx = 0;
-        else if (e.key === 'End') nextIdx = tabs.length - 1;
-        if (nextIdx === -1) return;
-        e.preventDefault();
-        e.stopPropagation();
-        select(tabs[nextIdx].getAttribute('data-panel'), true);
-      });
-    });
-    sw.setAttribute('data-active', tabs[0].getAttribute('data-panel'));
-  }
-
-  // Подсветка активной цели
-  function initTimeline() {
-    var items = document.querySelectorAll('.tl-item');
-    if (!items.length || !('IntersectionObserver' in window)) return;
-    var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (en) { en.target.classList.toggle('active', en.isIntersecting); });
-    }, { rootMargin: '-40% 0px -40% 0px', threshold: 0 });
-    items.forEach(function (i) { io.observe(i); });
-  }
-
-  // Галерея: автопревью по наведению + просмотр в окне (клипы и скрины)
   function initGallery() {
-    var items = Array.prototype.slice.call(document.querySelectorAll('.gal-item'));
-    if (!items.length) return;
+    var grid = $('#galleryGrid');
+    var countBadge = $('#galleryCount');
+    if (!grid || !DATA.gallery) return;
 
-    var lite = document.documentElement.classList.contains('lite');
-    var saveData = !!(navigator.connection && navigator.connection.saveData);
-    var canHover = !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
-
-    /* ----- автопревью ----- */
-    function startPreview(it) {
-      if (saveData || it.getAttribute('data-type') !== 'video') return;
-      var v = it.querySelector('.gal-preview');
-      if (!v) return;
-      var short = it.getAttribute('data-preview'); // короткий легкий ролик (позже)
-      // на телефонах и слабых устройствах полный клип для превью не грузим
-      if (lite && !short) return;
-      if (short && v.getAttribute('src') !== short) v.setAttribute('src', short);
-      var p = v.play();
-      it.classList.add('is-previewing');
-      if (p && p.catch) p.catch(function () { it.classList.remove('is-previewing'); });
+    var items = DATA.gallery;
+    if (countBadge) {
+      var len = items.length;
+      var word = len === 1 ? 'клип' : (len >= 2 && len <= 4 ? 'клипа' : 'клипов');
+      countBadge.textContent = len + ' ' + word;
     }
-    function stopPreview(it) {
-      var v = it.querySelector('.gal-preview');
-      if (v) {
-        v.pause();
-        try { v.currentTime = 0; } catch (e) {}
+
+    grid.innerHTML = '';
+    items.forEach(function (item, idx) {
+      var btn = el('button', 'gal-card reveal');
+      btn.type = 'button';
+      btn.setAttribute('aria-label', 'Открыть ' + item.title);
+
+      var poster = el('img', 'gal-poster');
+      poster.src = item.poster;
+      poster.alt = item.title;
+      poster.loading = 'lazy';
+      btn.appendChild(poster);
+
+      var top = el('div', 'gal-top');
+      top.appendChild(el('span', 'gal-tag', item.tag || (item.type === 'video' ? 'Клип' : 'Кадр')));
+      if (item.type === 'video') {
+        var play = el('span', 'gal-play');
+        play.appendChild(createIcon('play'));
+        top.appendChild(play);
       }
-      it.classList.remove('is-previewing');
-    }
+      btn.appendChild(top);
 
-    if (canHover) {
-      items.forEach(function (it) {
-        it.addEventListener('pointerenter', function () { startPreview(it); });
-        it.addEventListener('pointerleave', function () { stopPreview(it); });
-        it.addEventListener('focus', function () { startPreview(it); });
-        it.addEventListener('blur', function () { stopPreview(it); });
-      });
-    } else if ('IntersectionObserver' in window) {
-      // тач-устройства: превью крутится, пока плитка в центре экрана (только для data-preview)
-      var pio = new IntersectionObserver(function (entries) {
-        entries.forEach(function (en) {
-          if (en.isIntersecting) startPreview(en.target); else stopPreview(en.target);
-        });
-      }, { threshold: 0.65 });
-      items.forEach(function (it) { if (it.getAttribute('data-preview')) pio.observe(it); });
-    }
+      var info = el('div', 'gal-info');
+      info.appendChild(el('span', 'gal-moment', item.moment));
+      info.appendChild(el('span', 'gal-sub', item.player + ' · ' + item.meta));
+      btn.appendChild(info);
 
-    /* ----- просмотр ----- */
+      btn.addEventListener('click', function () { openAt(idx); });
+      grid.appendChild(btn);
+    });
+
+    // Lightbox
     var lb = null, lbVideo, lbImg, lbTitle, lbMeta, lbPrev, lbNext, lbClose;
     var current = -1, lastFocus = null, isOpen = false, closeTimer = null;
-
-    function mkBtn(label, aria) {
-      var b = el('button', null, label);
-      b.type = 'button';
-      b.setAttribute('aria-label', aria);
-      return b;
-    }
 
     function buildLightbox() {
       lb = el('div', 'lightbox');
       lb.hidden = true;
       lb.setAttribute('role', 'dialog');
       lb.setAttribute('aria-modal', 'true');
-      lb.setAttribute('aria-label', 'Просмотр');
+      lb.setAttribute('aria-label', 'Просмотр момента');
 
       var inner = el('div', 'lb-inner');
-      var st = el('div', 'lb-stage');
+      var stage = el('div', 'lb-stage');
+
       lbVideo = document.createElement('video');
       lbVideo.controls = true;
       lbVideo.playsInline = true;
-      lbVideo.preload = 'none';
+      lbVideo.preload = 'metadata';
       lbVideo.hidden = true;
+
       lbImg = new Image();
       lbImg.alt = '';
       lbImg.decoding = 'async';
       lbImg.hidden = true;
-      st.appendChild(lbVideo);
-      st.appendChild(lbImg);
 
-      var cap = el('div', 'lb-cap');
+      stage.appendChild(lbVideo);
+      stage.appendChild(lbImg);
+
+      var bar = el('div', 'lb-bar');
       var txt = el('div');
       lbTitle = el('b', 'lb-title');
       lbMeta = el('span', 'lb-meta');
       txt.appendChild(lbTitle);
       txt.appendChild(lbMeta);
 
-      var btns = el('div', 'lb-btns');
-      lbPrev = mkBtn('←', 'Предыдущий');
-      lbNext = mkBtn('→', 'Следующий');
-      lbClose = mkBtn('Закрыть ✕', 'Закрыть');
-      if (items.length < 2) { lbPrev.hidden = true; lbNext.hidden = true; }
-      btns.appendChild(lbPrev);
-      btns.appendChild(lbNext);
-      btns.appendChild(lbClose);
+      var actions = el('div', 'lb-actions');
+      lbPrev = el('button', 'lb-btn lb-btn-icon');
+      lbPrev.appendChild(createIcon('chevron-left'));
+      lbNext = el('button', 'lb-btn lb-btn-icon');
+      lbNext.appendChild(createIcon('chevron-right'));
+      lbClose = el('button', 'lb-btn');
+      lbClose.appendChild(el('span', null, 'Закрыть'));
+      lbClose.appendChild(createIcon('x'));
 
-      cap.appendChild(txt);
-      cap.appendChild(btns);
-      inner.appendChild(st);
-      inner.appendChild(cap);
+      lbPrev.type = lbNext.type = lbClose.type = 'button';
+      lbPrev.setAttribute('aria-label', 'Предыдущий момент');
+      lbNext.setAttribute('aria-label', 'Следующий момент');
+      lbClose.setAttribute('aria-label', 'Закрыть окно');
+      if (items.length < 2) {
+        lbPrev.hidden = true;
+        lbNext.hidden = true;
+      }
+
+      actions.appendChild(lbPrev);
+      actions.appendChild(lbNext);
+      actions.appendChild(lbClose);
+
+      bar.appendChild(txt);
+      bar.appendChild(actions);
+
+      inner.appendChild(stage);
+      inner.appendChild(bar);
       lb.appendChild(inner);
       document.body.appendChild(lb);
 
@@ -878,48 +1213,44 @@
       lb.addEventListener('click', function (e) { if (e.target === lb) closeLb(); });
     }
 
-    function openAt(i) {
+    function openAt(idx) {
       if (!lb) buildLightbox();
-      var n = items.length;
-      current = ((i % n) + n) % n;
-      var it = items[current];
-      var type = it.getAttribute('data-type') || 'video';
-      var src = it.getAttribute('data-src');
-      if (!src) return;
+      var total = items.length;
+      current = ((idx % total) + total) % total;
+      var item = items[current];
 
-      items.forEach(stopPreview);
-      lbTitle.textContent = it.getAttribute('data-title') || '';
-      lbMeta.textContent = it.getAttribute('data-meta') || '';
+      lbTitle.textContent = item.title;
+      lbMeta.textContent = item.meta;
 
-      if (type === 'image') {
+      if (item.type === 'image') {
         lbVideo.pause();
         lbVideo.removeAttribute('src');
         lbVideo.load();
         lbVideo.hidden = true;
-        lbImg.alt = it.getAttribute('data-title') || '';
-        lbImg.src = src;
+        lbImg.alt = item.title;
+        lbImg.src = item.src;
         lbImg.hidden = false;
       } else {
         lbImg.hidden = true;
         lbImg.removeAttribute('src');
         lbVideo.hidden = false;
-        var poster = it.getAttribute('data-poster');
-        if (poster) lbVideo.setAttribute('poster', poster); else lbVideo.removeAttribute('poster');
-        lbVideo.src = src;
+        if (item.poster) lbVideo.setAttribute('poster', item.poster);
+        else lbVideo.removeAttribute('poster');
+        lbVideo.src = item.src;
         var pr = lbVideo.play();
         if (pr && pr.catch) pr.catch(function () {});
       }
 
       clearTimeout(closeTimer);
-      closeTimer = null;
-
       if (!isOpen) {
         isOpen = true;
         lastFocus = document.activeElement;
         lb.hidden = false;
         document.body.classList.add('no-scroll');
         requestAnimationFrame(function () {
-          requestAnimationFrame(function () { if (isOpen) lb.classList.add('open'); });
+          requestAnimationFrame(function () {
+            if (isOpen) lb.classList.add('open');
+          });
         });
         lbClose.focus();
       }
@@ -931,20 +1262,15 @@
       lb.classList.remove('open');
       lbVideo.pause();
       lbVideo.removeAttribute('src');
-      lbVideo.load();          // освободить буфер и остановить загрузку
+      lbVideo.load();
       lbImg.removeAttribute('src');
       document.body.classList.remove('no-scroll');
       clearTimeout(closeTimer);
       closeTimer = setTimeout(function () {
-        closeTimer = null;
         if (!isOpen) lb.hidden = true;
-      }, 300);
+      }, 200);
       if (lastFocus && lastFocus.focus) lastFocus.focus();
     }
-
-    items.forEach(function (it, i) {
-      it.addEventListener('click', function () { openAt(i); });
-    });
 
     document.addEventListener('keydown', function (e) {
       if (!lb || !isOpen) return;
@@ -952,15 +1278,15 @@
         e.preventDefault();
         closeLb();
       } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && items.length > 1) {
-        if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-        if (e.target && e.target.tagName === 'VIDEO') return; // перемотка видео
+        if (e.target && e.target.tagName === 'VIDEO') return;
         e.preventDefault();
         openAt(current + (e.key === 'ArrowRight' ? 1 : -1));
       } else if (e.key === 'Tab') {
-        var f = [];
-        if (!lbVideo.hidden) f.push(lbVideo);
-        [lbPrev, lbNext, lbClose].forEach(function (b) { if (!b.hidden) f.push(b); });
-        var first = f[0], last = f[f.length - 1];
+        var focusables = [];
+        if (!lbVideo.hidden) focusables.push(lbVideo);
+        [lbPrev, lbNext, lbClose].forEach(function (b) { if (!b.hidden) focusables.push(b); });
+        var first = focusables[0];
+        var last = focusables[focusables.length - 1];
         if (!lb.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
         else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
@@ -968,14 +1294,127 @@
     });
   }
 
-  initCarousel();
-  initReveal();
-  initPosters();
+  /* ==========================================================
+     8. НАВИГАЦИЯ, ПРОГРЕСС, SCROLLSPY, REVEAL, BACK TO TOP
+     ========================================================== */
+  function initMobileMenu() {
+    var burger = $('#burgerBtn');
+    var drawer = $('#mobileDrawer');
+    if (!burger || !drawer) return;
+
+    function setOpen(open) {
+      burger.classList.toggle('open', open);
+      drawer.classList.toggle('open', open);
+      burger.setAttribute('aria-expanded', String(open));
+      burger.setAttribute('aria-label', open ? 'Закрыть меню' : 'Открыть меню');
+      drawer.setAttribute('aria-hidden', String(!open));
+      document.body.classList.toggle('no-scroll', open);
+    }
+
+    burger.addEventListener('click', function () {
+      setOpen(!drawer.classList.contains('open'));
+    });
+
+    $$('a', drawer).forEach(function (link) {
+      link.addEventListener('click', function () { setOpen(false); });
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && drawer.classList.contains('open')) {
+        setOpen(false);
+        burger.focus();
+      }
+    });
+
+    window.addEventListener('resize', function () {
+      if (window.innerWidth > 860 && drawer.classList.contains('open')) setOpen(false);
+    });
+  }
+
+  function initScrollChrome() {
+    var bar = $('#scrollProgress');
+    var topBtn = $('#backToTop');
+    var ticking = false;
+
+    function update() {
+      ticking = false;
+      var h = document.documentElement.scrollHeight - window.innerHeight;
+      var ratio = h > 0 ? Math.max(0, Math.min(1, window.scrollY / h)) : 0;
+      if (bar) bar.style.transform = 'scaleX(' + ratio.toFixed(4) + ')';
+      if (topBtn) topBtn.classList.toggle('is-visible', window.scrollY > window.innerHeight * 0.5);
+    }
+
+    function onScroll() {
+      if (!ticking) {
+        ticking = true;
+        requestAnimationFrame(update);
+      }
+    }
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    update();
+
+    if (topBtn) {
+      topBtn.addEventListener('click', function () {
+        window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
+      });
+    }
+  }
+
+  function initScrollspy() {
+    var links = $$('.nav-links a');
+    var pairs = [];
+    links.forEach(function (link) {
+      var id = link.getAttribute('href');
+      if (id && id.charAt(0) === '#') {
+        var sec = $(id);
+        if (sec) pairs.push({ el: sec, link: link });
+      }
+    });
+    if (!pairs.length || !('IntersectionObserver' in window)) return;
+
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (!en.isIntersecting) return;
+        pairs.forEach(function (p) {
+          p.link.classList.toggle('active', p.el === en.target);
+        });
+      });
+    }, { rootMargin: '-42% 0px -48% 0px', threshold: 0 });
+
+    pairs.forEach(function (p) { io.observe(p.el); });
+  }
+
+  function initReveal() {
+    var nodes = $$('.reveal');
+    if (!nodes.length) return;
+    if (reduceMotion || !('IntersectionObserver' in window)) {
+      nodes.forEach(function (n) { n.classList.add('is-visible'); });
+      return;
+    }
+
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) {
+          en.target.classList.add('is-visible');
+          io.unobserve(en.target);
+        }
+      });
+    }, { threshold: 0.08, rootMargin: '0px 0px -24px 0px' });
+
+    nodes.forEach(function (n) { io.observe(n); });
+  }
+
+  /* ---------- BOOT ---------- */
+  initCopy();
+  initClock();
+  initStatsBento();
+  initRoster();
+  initSteamWorker();
   initGallery();
-  initProgress();
-  initBurger();
+  initMobileMenu();
+  initScrollChrome();
   initScrollspy();
-  initCountup();
-  initStatSwitch();
-  initTimeline();
+  initReveal();
 })();
