@@ -121,7 +121,7 @@ window.D1L_DATA = {
       cfg: {
         sens: '2.52 (Zoom 1.0)',
         dpi: null,
-        res: 'Высота 1050p',
+        res: '1280X720',
         maps: null,
         crosshair: 'cl_crosshairstyle 4; cl_crosshairsize 2; cl_crosshairgap 4; cl_crosshairthickness 0.5; cl_crosshair_drawoutline 1; cl_crosshaircolor_r 255; cl_crosshaircolor_g 0; cl_crosshaircolor_b 0'
       },
