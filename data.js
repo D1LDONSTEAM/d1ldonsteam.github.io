@@ -96,7 +96,13 @@ window.D1L_DATA = {
       steam: 'https://steamcommunity.com/profiles/76561199788032731',
       premier: { rating: '11 750', ratingNum: 11750, wr: '55.4%', kd: '1.09', hs: '35.5%' },
       faceit: null,
-      cfg: { sens: null, dpi: null, res: null, maps: null, crosshair: null },
+      cfg: {
+        sens: '1.28 (Zoom 0.50)',
+        dpi: '1200',
+        res: '1920×1080',
+        maps: null,
+        crosshair: 'cl_crosshairstyle 4; cl_crosshairsize 1.5; cl_crosshairgap 4; cl_crosshairthickness 0.1; cl_crosshairdot 0; cl_crosshair_drawoutline 1; cl_crosshaircolor_r 255; cl_crosshaircolor_g 0; cl_crosshaircolor_b 0; cl_crosshairalpha 0'
+      },
       weapons: ['AWP']
     },
     {
@@ -107,7 +113,13 @@ window.D1L_DATA = {
       steam: 'https://steamcommunity.com/profiles/76561199508602143',
       premier: { rating: '6 444', ratingNum: 6444, wr: '50.7%', kd: '0.97', hs: '42%' },
       faceit: { rating: '913', ratingNum: 913, wr: '63%', kd: '1.05', hs: '41%' },
-      cfg: { sens: null, dpi: null, res: null, maps: null, crosshair: null },
+      cfg: {
+        sens: '3.12 (Zoom 1.05)',
+        dpi: '1600',
+        res: '1920×1080',
+        maps: null,
+        crosshair: 'cl_crosshairstyle 4; cl_crosshairsize 1.46; cl_crosshairgap 2; cl_crosshairthickness 0.1; cl_crosshairdot 1; cl_crosshair_drawoutline 0; cl_crosshaircolor_r 0; cl_crosshaircolor_g 255; cl_crosshaircolor_b 0; cl_crosshairalpha 221; cl_crosshair_recoil 1'
+      },
       weapons: ['AK-47', 'M4A1-S']
     },
     {
@@ -121,7 +133,7 @@ window.D1L_DATA = {
       cfg: {
         sens: '2.52 (Zoom 1.0)',
         dpi: null,
-        res: '1280X720',
+        res: '4:3',
         maps: null,
         crosshair: 'cl_crosshairstyle 4; cl_crosshairsize 2; cl_crosshairgap 4; cl_crosshairthickness 0.5; cl_crosshair_drawoutline 1; cl_crosshaircolor_r 255; cl_crosshaircolor_g 0; cl_crosshaircolor_b 0'
       },
@@ -135,7 +147,7 @@ window.D1L_DATA = {
       steam: 'https://steamcommunity.com/profiles/76561199169413562',
       premier: { rating: '9 605', ratingNum: 9605, wr: '50.5%', kd: '0.92', hs: '39.2%' },
       faceit: null,
-      cfg: { sens: null, dpi: null, res: null, maps: null, crosshair: null },
+      cfg: { sens: null, dpi: '800', res: '1920×1080', maps: null, crosshair: null },
       weapons: ['NEGEV', '(AK-47)', '(AWP)', '(M4A1-S)']
     }
   ],
@@ -229,10 +241,10 @@ window.D1L_DATA = {
       url: 'https://t.me/DLST_Esport'
     },
     {
-      label: 'Клуб',
-      title: 'Поддержать команду',
-      text: 'Помощь в развитии состава, турнирных взносах и командных активностях',
-      cta: 'Поддержать',
+      label: 'Мини-игра',
+      title: 'DST CASINO',
+      text: 'Командный слот-автомат, кликер D1LDOCOIN и CS2-апгрейдер скинов',
+      cta: 'Открыть DST CASINO',
       url: 'https://d1ldonsteam.github.io/DST-CASINO/'
     }
   ]
