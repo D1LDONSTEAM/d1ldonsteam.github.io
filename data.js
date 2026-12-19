@@ -86,6 +86,12 @@ window.D1L_DATA = {
     }
   },
 
+  replay2026: {
+    eyebrow: 'FACEIT Replay · 2026',
+    title: 'Итоги года на FACEIT',
+    lead: 'Карточки #FACEITREPLAY за 2026 год — подтверждённые итоги игроков состава'
+  },
+
   /* Связь с Cloudflare Worker идёт по SteamID64 (поле id) */
   players: [
     {
@@ -96,6 +102,22 @@ window.D1L_DATA = {
       steam: 'https://steamcommunity.com/profiles/76561199788032731',
       premier: { rating: '11 750', ratingNum: 11750, wr: '55.4%', kd: '1.09', hs: '35.5%' },
       faceit: null,
+      replay2026: {
+        handle: 'mr_kipo111',
+        role: 'AWPer',
+        archetype: 'The Controlled Fencer',
+        endElo: 995,
+        endLevel: 4,
+        peakElo: 1032,
+        peakLevel: 4,
+        eloGained: 36,
+        hours: 32,
+        matches: 52,
+        winRate: '46.2%',
+        highestRating: '1.67',
+        greenRatings: 13,
+        greenStreak: 2
+      },
       cfg: {
         sens: '1.28 (Zoom 0.50)',
         dpi: '1200',
@@ -113,6 +135,22 @@ window.D1L_DATA = {
       steam: 'https://steamcommunity.com/profiles/76561199508602143',
       premier: { rating: '6 444', ratingNum: 6444, wr: '50.7%', kd: '0.97', hs: '42%' },
       faceit: { rating: '913', ratingNum: 913, wr: '63%', kd: '1.05', hs: '41%' },
+      replay2026: {
+        handle: 'hell7staf',
+        role: 'Rifler',
+        archetype: 'The Cunning Decoy',
+        endElo: 913,
+        endLevel: 4,
+        peakElo: 931,
+        peakLevel: 4,
+        eloGained: 65,
+        hours: 17,
+        matches: 27,
+        winRate: '59.3%',
+        highestRating: '1.53',
+        greenRatings: 6,
+        greenStreak: 3
+      },
       cfg: {
         sens: '3.12 (Zoom 1.05)',
         dpi: '1600',
@@ -130,6 +168,22 @@ window.D1L_DATA = {
       steam: 'https://steamcommunity.com/id/DST_Ot4Im',
       premier: { rating: '12 451', ratingNum: 12451, wr: '48%', kd: '0.93', hs: '46.2%' },
       faceit: { rating: '1 182', ratingNum: 1182, wr: '68%', kd: '1.03', hs: '46%' },
+      replay2026: {
+        handle: 'Ot4Um_Z',
+        role: 'Support',
+        archetype: 'The Shadowy Sidekick',
+        endElo: 1182,
+        endLevel: 5,
+        peakElo: 1185,
+        peakLevel: 5,
+        eloGained: 124,
+        hours: 16,
+        matches: 26,
+        winRate: '61.5%',
+        highestRating: '1.74',
+        greenRatings: 4,
+        greenStreak: 2
+      },
       cfg: {
         sens: '2.52 (Zoom 1.0)',
         dpi: null,
@@ -147,6 +201,7 @@ window.D1L_DATA = {
       steam: 'https://steamcommunity.com/profiles/76561199169413562',
       premier: { rating: '9 605', ratingNum: 9605, wr: '50.5%', kd: '0.92', hs: '39.2%' },
       faceit: null,
+      replay2026: null,
       cfg: { sens: null, dpi: '800', res: '1920×1080', maps: null, crosshair: null },
       weapons: ['NEGEV', '(AK-47)', '(AWP)', '(M4A1-S)']
     }

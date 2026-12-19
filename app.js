@@ -217,6 +217,8 @@
       });
     }
 
+    initReplay2026();
+
     var goalsHeading = $('#goalsHeading');
     if (goalsHeading) {
       goalsHeading.textContent = PAUSE ? DATA.goals.titlePaused : DATA.goals.titleActive;
@@ -457,6 +459,120 @@
   }
 
   /* ==========================================================
+     3B. ИТОГИ ГОДА FACEIT REPLAY 2026
+     ========================================================== */
+  function initReplay2026() {
+    var block = $('#replay');
+    var grid = $('#replayGrid');
+    if (!block || !grid) return;
+
+    var meta = DATA.replay2026 || {};
+    var eyebrowEl = $('#replayEyebrow');
+    var titleEl = $('#replayTitle');
+    var leadEl = $('#replayLead');
+    var countEl = $('#replayCount');
+
+    if (eyebrowEl && meta.eyebrow) eyebrowEl.textContent = meta.eyebrow;
+    if (titleEl && meta.title) titleEl.textContent = meta.title;
+    if (leadEl && meta.lead) leadEl.textContent = meta.lead;
+
+    var withReplay = [];
+    DATA.players.forEach(function (p, idx) {
+      if (p.replay2026) {
+        withReplay.push({ player: p, idx: idx, r: p.replay2026 });
+      }
+    });
+
+    if (!withReplay.length) {
+      block.hidden = true;
+      return;
+    }
+
+    if (countEl) {
+      countEl.textContent = withReplay.length + ' из ' + DATA.players.length;
+    }
+
+    grid.dataset.count = String(withReplay.length);
+    grid.innerHTML = '';
+    withReplay.forEach(function (entry) {
+      var p = entry.player;
+      var r = entry.r;
+
+      var card = el('article', 'bento-card replay-card');
+
+      // Top identity bar
+      var top = el('div', 'replay-card-top');
+      var who = el('div', 'replay-who');
+
+      var av = el('div', 'replay-avatar');
+      av.dataset.playerId = p.id;
+      av.appendChild(el('span', 'av-letter', p.nick.charAt(0).toUpperCase()));
+      who.appendChild(av);
+
+      var whoMeta = el('div', 'replay-who-meta');
+      whoMeta.appendChild(el('div', 'replay-nick', p.nick));
+      whoMeta.appendChild(el('div', 'replay-handle', r.handle + ' · ' + r.role));
+      who.appendChild(whoMeta);
+      top.appendChild(who);
+
+      var actions = el('div', 'replay-card-actions');
+      actions.appendChild(el('span', 'replay-tag', '#FACEITREPLAY'));
+      var profBtn = el('button', 'replay-profile-btn');
+      profBtn.type = 'button';
+      profBtn.appendChild(el('span', null, 'Профиль'));
+      profBtn.appendChild(createIcon('arrow-up-right'));
+      profBtn.addEventListener('click', function () {
+        if (selectPlayerFn) selectPlayerFn(entry.idx, false);
+        var rosterSec = $('#roster');
+        if (rosterSec) rosterSec.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth' });
+      });
+      actions.appendChild(profBtn);
+      top.appendChild(actions);
+      card.appendChild(top);
+
+      // Archetype title
+      card.appendChild(el('div', 'replay-archetype', r.archetype.toUpperCase()));
+
+      // 3x2 Core Metrics Table
+      var table = el('div', 'replay-table');
+      var cells = [
+        { val: formatNumber(r.endElo, 0, true), lvl: 'Lvl ' + r.endLevel, lbl: 'Конец 2026', pos: false },
+        { val: formatNumber(r.peakElo, 0, true), lvl: 'Lvl ' + r.peakLevel, lbl: 'Пик 2026', pos: false },
+        { val: '+' + formatNumber(r.eloGained, 0, true), lvl: null, lbl: 'Получено Elo', pos: true },
+        { val: String(r.hours), lvl: null, lbl: 'Часы в игре', pos: false },
+        { val: String(r.matches), lvl: null, lbl: 'Матчи', pos: false },
+        { val: r.winRate, lvl: null, lbl: 'Побед', pos: false }
+      ];
+      cells.forEach(function (c) {
+        var cell = el('div', 'replay-cell');
+        var valRow = el('div', c.pos ? 'replay-cell-val is-pos' : 'replay-cell-val');
+        valRow.appendChild(el('span', null, c.val));
+        if (c.lvl) valRow.appendChild(el('span', 'replay-lvl', c.lvl));
+        cell.appendChild(valRow);
+        cell.appendChild(el('div', 'replay-cell-lbl', c.lbl));
+        table.appendChild(cell);
+      });
+      card.appendChild(table);
+
+      // Bottom Ratings Row
+      var ratings = el('div', 'replay-ratings');
+      [
+        { val: r.highestRating, lbl: 'Высший рейтинг 2026', hi: true },
+        { val: String(r.greenRatings), lbl: 'Зелёные рейтинги', hi: false },
+        { val: String(r.greenStreak), lbl: 'Серия зелёных', hi: false }
+      ].forEach(function (item) {
+        var box = el('div', item.hi ? 'replay-rating-box is-highlight' : 'replay-rating-box');
+        box.appendChild(el('div', 'replay-rating-val', item.val));
+        box.appendChild(el('div', 'replay-rating-lbl', item.lbl));
+        ratings.appendChild(box);
+      });
+      card.appendChild(ratings);
+
+      grid.appendChild(card);
+    });
+  }
+
+  /* ==========================================================
      4. ВИЗУАЛЬНЫЙ РЕНДЕР ПРИЦЕЛА CS2 (CANVAS)
      ========================================================== */
   function parseCrosshairCmd(cmd) {
@@ -662,6 +778,33 @@
       return box;
     }
 
+    function buildReplayStatBlock(r) {
+      var box = el('div', 'stat-block');
+      var head = el('div', 'stat-block-head');
+      head.appendChild(el('span', 'stat-block-label', 'FACEIT Replay · 2026'));
+      head.appendChild(el('span', 'stat-block-rating', formatNumber(r.endElo, 0, true) + ' Elo'));
+      box.appendChild(head);
+
+      box.appendChild(el('div', 'stat-block-sub', r.archetype + ' · ' + r.handle + ' · Lvl ' + r.endLevel));
+
+      var tri = el('div', 'stat-tri');
+      [
+        ['Пик 2026', formatNumber(r.peakElo, 0, true), false],
+        ['Win rate', r.winRate, false],
+        ['Высший рейтинг', r.highestRating, true]
+      ].forEach(function (item) {
+        var cell = el('div', 'stat-mini-box');
+        cell.appendChild(el('div', item[2] ? 'v is-pos' : 'v', item[1]));
+        cell.appendChild(el('div', 'l', item[0]));
+        tri.appendChild(cell);
+      });
+      box.appendChild(tri);
+
+      var footText = r.matches + ' матчей · ' + r.hours + ' ч · +' + r.eloGained + ' Elo · ' + r.greenRatings + ' зелёных (серия ' + r.greenStreak + ')';
+      box.appendChild(el('div', 'stat-block-foot', footText));
+      return box;
+    }
+
     function renderActivePlayer() {
       var p = DATA.players[activePlayerIndex];
       var st = steamState[p.id];
@@ -746,7 +889,8 @@
         if (view === 'profile') {
           if (p.premier) viewMount.appendChild(buildStatBlock('CS2 Premier · Сезон 4', p.premier));
           if (p.faceit) viewMount.appendChild(buildStatBlock('FACEIT · Сезон 8', p.faceit));
-          if (!p.premier && !p.faceit) {
+          if (p.replay2026) viewMount.appendChild(buildReplayStatBlock(p.replay2026));
+          if (!p.premier && !p.faceit && !p.replay2026) {
             var emptySt = el('div', 'empty-state');
             var emptyStIcon = el('div', 'empty-icon');
             emptyStIcon.appendChild(createIcon('bar-chart-2'));
@@ -944,6 +1088,12 @@
             var av = pill.querySelector('.rp-avatar');
             if (av) buildAvatarImg(av, st.avatar, p.nick);
           }
+        }
+
+        // Sync Steam avatar into FACEIT Replay 2026 card if present
+        if (st.avatar) {
+          var repAv = $('.replay-avatar[data-player-id="' + p.id + '"]');
+          if (repAv) buildAvatarImg(repAv, st.avatar, p.nick);
         }
       });
 
