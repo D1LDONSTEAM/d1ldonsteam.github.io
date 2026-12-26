@@ -3,8 +3,14 @@ backup/
 backup_v2/
 backup_v3/
 promo-video/
+promo-tg/
 .antigravity/
 GEMINI.md
+
+# Исходники Blender и неиспользуемые вертикальные дубли видео
+*.blend
+*.blend1
+story/assets/video_*_v.mp4
 
 # Системные и временные файлы
 *.log

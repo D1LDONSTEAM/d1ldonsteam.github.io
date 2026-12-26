@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>D1LDONS TEAM — CS2</title>
 <meta name="theme-color" content="#000000">
 <meta name="color-scheme" content="only dark">
@@ -11,7 +11,7 @@
 
 <!-- SEO -->
 <meta name="google-site-verification" content="IWuz9sOUUEmOnU_aYL1xTTpv0neCDigroC9-tilS-Aw">
-<meta name="description" content="D1LDONS TEAM — любительская CS2 команда из России. Состав, статистика сезона, лучшие моменты с карт.">
+<meta name="description" content="D1LDONS TEAM — любительская CS2 команда из России. Состав, статистика сезона, FACEIT Replay 2026 и лучшие моменты с карт.">
 <meta name="keywords" content="D1LDONS, d1ldons team, CS2, команда, roster, faceit, counter-strike 2, esports">
 <meta name="robots" content="index, follow">
 <link rel="canonical" href="https://d1ldonsteam.github.io/">
@@ -19,7 +19,7 @@
 <!-- Open Graph -->
 <meta property="og:type" content="website">
 <meta property="og:title" content="D1LDONS TEAM — CS2">
-<meta property="og:description" content="Официальный сайт D1LDONS TEAM — состав, статистика и лучшие моменты.">
+<meta property="og:description" content="Официальный сайт D1LDONS TEAM — состав, статистика, FACEIT Replay 2026 и лучшие моменты.">
 <meta property="og:url" content="https://d1ldonsteam.github.io/">
 <meta property="og:image" content="https://d1ldonsteam.github.io/image.png">
 <meta property="og:locale" content="ru_RU">
@@ -30,302 +30,35 @@
 <meta name="twitter:description" content="Официальный сайт D1LDONS TEAM — состав, статистика и лучшие моменты.">
 <meta name="twitter:image" content="https://d1ldonsteam.github.io/image.png">
 
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Oswald:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=4.2">
-<script>document.documentElement.classList.add('js');</script>
+<style>
+  html, body {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    background: #000000;
+    color: #ededed;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+</style>
+<script>
+(function () {
+  var w = window.innerWidth || document.documentElement.clientWidth || 1280;
+  var coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  var isMobileDevice = w <= 900 || (coarse && w <= 1024 && window.innerHeight > w);
+  var target = isMobileDevice ? 'story/mobile.html' : 'story/desktop.html';
+  var qs = window.location.search || '';
+  var hash = window.location.hash || '';
+  window.location.replace(target + qs + hash);
+})();
+</script>
 </head>
 <body>
-
-<div class="scroll-progress" id="scrollProgress" aria-hidden="true"></div>
-
-<!-- HEADER -->
-<header class="site-header" id="siteHeader">
-  <nav class="nav-wrap" aria-label="Основная навигация">
-    <a class="brand" href="#top">
-      <img src="image.png" alt="Логотип D1LDONS TEAM" width="28" height="28">
-      <span>D1LDONS</span>
-    </a>
-
-    <div class="nav-links" id="navLinks">
-      <a href="#about">Команда</a>
-      <a href="#roster">Состав</a>
-      <a href="#gallery">Галерея</a>
-      <a href="#support">Поддержка</a>
-    </div>
-
-    <div class="nav-right">
-      <a class="nav-status" href="#roster" id="navOnlinePill" title="Перейти к статусам состава">
-        <span class="status-dot" aria-hidden="true"></span>
-        <span>В сети <b id="navOnlineCount">–</b>/<span id="navOnlineTotal">4</span></span>
-      </a>
-      <a class="btn-ctrl btn-ctrl-sm btn-ctrl-light" href="https://t.me/DLST_Esport" target="_blank" rel="noopener">Связаться</a>
-    </div>
-
-    <button class="burger" id="burgerBtn" type="button" aria-label="Открыть меню" aria-expanded="false" aria-controls="mobileDrawer">
-      <span></span>
-      <span></span>
-    </button>
-  </nav>
-</header>
-
-<!-- MOBILE DRAWER -->
-<div class="mobile-drawer" id="mobileDrawer" aria-hidden="true">
-  <div class="mobile-drawer-inner">
-    <nav class="mobile-nav" aria-label="Мобильное меню">
-      <a href="#about">Команда и цифры</a>
-      <a href="#roster">Основной состав</a>
-      <a href="#gallery">Лучшие моменты</a>
-      <a href="#support">Планы и поддержка</a>
-    </nav>
-    <div class="mobile-drawer-foot">
-      <div class="mobile-status" id="mobileOnlineBox">
-        <span class="status-dot" aria-hidden="true"></span>
-        <span>В сети Steam: <b id="mobileOnlineCount">–</b> из <span id="mobileOnlineTotal">4</span></span>
-      </div>
-      <a class="btn-ctrl btn-ctrl-light mobile-cta" href="https://t.me/DLST_Esport" target="_blank" rel="noopener">Связаться в Telegram</a>
-    </div>
-  </div>
-</div>
-
-<main>
-  <!-- HERO -->
-  <section class="hero" id="top">
-    <div class="sky" aria-hidden="true">
-      <canvas class="sky-plasma" id="plasmaCanvas"></canvas>
-      <span class="sky-tint"></span>
-    </div>
-
-    <div class="wrap hero-grid">
-      <div class="hero-main">
-        <div class="hero-badge" id="heroBadge">
-          <span class="badge-dot" aria-hidden="true"></span>
-          <span id="heroBadgeText">Состав на паузе</span>
-        </div>
-
-        <span class="hero-eyebrow">Counter-Strike 2 · Состав</span>
-
-        <h1 class="hero-title">
-          <span class="line"><span>D1LDONS</span></span>
-          <span class="line"><span>TEAM</span></span>
-        </h1>
-
-        <p class="hero-sub" id="heroSubtitle">
-          Любительская CS2-команда из России: четыре игрока, Premier и FACEIT
-        </p>
-
-        <p class="hero-note" id="heroNote"></p>
-
-        <div class="hero-actions">
-          <a class="hero-btn hero-btn-primary" href="#roster">
-            <span>Смотреть состав</span>
-            <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
-          </a>
-          <a class="hero-btn hero-btn-ghost" href="#gallery">Лучшие моменты</a>
-        </div>
-      </div>
-
-      <ul class="hero-meta" aria-label="Сводка команды">
-        <li>
-          <span class="hm-k">Команда</span>
-          <b class="hm-v">D1LDONS TEAM</b>
-        </li>
-        <li>
-          <span class="hm-k">Дисциплина</span>
-          <b class="hm-v">Counter-Strike 2</b>
-        </li>
-        <li>
-          <span class="hm-k">Сезон</span>
-          <b class="hm-v">Premier S4 · FACEIT S8</b>
-        </li>
-        <li>
-          <span class="hm-k">Состав</span>
-          <b class="hm-v">4 игрока</b>
-        </li>
-        <li>
-          <span class="hm-k">Время</span>
-          <b class="hm-v"><span id="clock">--:--</span> MSK</b>
-        </li>
-        <li class="hm-online" id="heroOnlineCell">
-          <span class="hm-k">Steam онлайн</span>
-          <b class="hm-v hm-v-online">
-            <span class="status-dot" aria-hidden="true"></span>
-            <span id="onlineCount">–</span> / <span id="onlineTotal">4</span>
-          </b>
-        </li>
-      </ul>
-    </div>
-  </section>
-
-  <!-- ABOUT & STATS -->
-  <section class="section" id="about">
-    <div class="wrap">
-      <div class="section-head reveal">
-        <div class="section-head-main">
-          <span class="eyebrow" id="aboutEyebrow">Команда и цифры</span>
-          <h2 id="aboutTitle">Статистика и команда</h2>
-          <p class="section-lead" id="aboutLead">
-            Любительская CS2-команда из России. Играем через ранний контроль карты и плотную защиту закрытых позиций.
-          </p>
-        </div>
-
-        <div class="segmented" id="statSwitch" role="tablist" aria-label="Источник статистики" data-active="premier">
-          <span class="segmented-thumb" aria-hidden="true"></span>
-          <button type="button" role="tab" id="tab-premier" aria-controls="statsPanel" aria-selected="true" data-mode="premier">CS2 Premier · S4</button>
-          <button type="button" role="tab" id="tab-faceit" aria-controls="statsPanel" aria-selected="false" tabindex="-1" data-mode="faceit">FACEIT · S8</button>
-        </div>
-      </div>
-
-      <div id="statsPanel" role="tabpanel" aria-labelledby="tab-premier">
-        <!-- KPI ROW -->
-        <div class="kpi-grid reveal" id="kpiGrid"></div>
-        <p class="stats-caption reveal" id="statsNote"></p>
-
-        <!-- COMPARISON & TEAM CONTEXT -->
-        <div class="bento-main">
-          <article class="bento-card bento-compare reveal">
-            <div class="card-top">
-              <div>
-                <span class="card-eyebrow">Сравнение игроков</span>
-                <h3 class="card-title" id="compareTitle">Рейтинг состава · Premier S4</h3>
-              </div>
-              <span class="card-meta mono" id="compareCount">4 из 4</span>
-            </div>
-            <div class="compare-list" id="compareList"></div>
-            <p class="compare-foot" id="compareFoot"></p>
-          </article>
-
-          <div class="bento-side">
-            <article class="bento-card bento-goal reveal">
-              <span class="card-eyebrow" id="goalCardLabel">Основная цель</span>
-              <div class="goal-year" id="goalCardValue">2026</div>
-              <p class="card-desc" id="goalCardText">Не закрыться до следующего понедельника</p>
-            </article>
-
-            <div class="bento-mini-row" id="highlightsRow"></div>
-          </div>
-        </div>
-
-        <!-- EDITORIAL PILLARS STRIP -->
-        <div class="pillars-grid reveal" id="pillarsGrid"></div>
-
-        <!-- FACEIT REPLAY 2026 -->
-        <div class="replay-block reveal" id="replay">
-          <div class="replay-head">
-            <div class="replay-head-main">
-              <span class="eyebrow" id="replayEyebrow">FACEIT Replay · 2026</span>
-              <h3 class="replay-heading" id="replayTitle">Итоги года на FACEIT</h3>
-              <p class="replay-lead" id="replayLead">Карточки #FACEITREPLAY за 2026 год — подтверждённые итоги игроков состава</p>
-            </div>
-            <span class="card-meta mono" id="replayCount">3 из 4</span>
-          </div>
-          <div class="replay-grid" id="replayGrid"></div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ROSTER SHOWCASE -->
-  <section class="section section-alt" id="roster">
-    <span id="online" aria-hidden="true"></span>
-    <div class="wrap">
-      <div class="section-head reveal">
-        <div class="section-head-main">
-          <span class="eyebrow">CS2 · 4 игрока</span>
-          <h2>Основной состав</h2>
-        </div>
-        <div class="roster-live-summary" id="rosterLiveSummary">
-          <span class="status-dot" aria-hidden="true"></span>
-          <span id="rosterLiveText">Проверка статусов Steam…</span>
-        </div>
-      </div>
-
-      <!-- 4 PLAYER SELECTOR TABS -->
-      <div class="roster-bar reveal" id="rosterBar" role="tablist" aria-label="Выбор игрока"></div>
-
-      <!-- DETAIL STAGE -->
-      <div class="roster-stage reveal" id="rosterStage" aria-live="polite">
-        <noscript>
-          <div class="bento-card">Для просмотра карточек игроков включите JavaScript</div>
-        </noscript>
-      </div>
-
-      <div class="roster-nav reveal">
-        <button class="icon-pill-btn" id="rosterPrev" type="button" aria-label="Предыдущий игрок">
-          <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
-          <span>Назад</span>
-        </button>
-        <span class="roster-counter mono" id="rosterCounter">01 / 04</span>
-        <button class="icon-pill-btn" id="rosterNext" type="button" aria-label="Следующий игрок">
-          <span>Дальше</span>
-          <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
-        </button>
-      </div>
-    </div>
-  </section>
-
-  <!-- GALLERY -->
-  <section class="section" id="gallery">
-    <span id="highlights" aria-hidden="true"></span>
-    <div class="wrap">
-      <div class="section-head reveal">
-        <div class="section-head-main">
-          <span class="eyebrow">Галерея</span>
-          <h2>Лучшие моменты</h2>
-          <p class="section-lead">Записанные раунды с Inferno, Dust II и Anubis</p>
-        </div>
-        <span class="card-meta mono" id="galleryCount">3 клипа</span>
-      </div>
-
-      <div class="gallery-grid" id="galleryGrid"></div>
-    </div>
-  </section>
-
-  <!-- GOALS & SUPPORT -->
-  <section class="section section-alt" id="support">
-    <span id="road" aria-hidden="true"></span>
-    <span id="results" aria-hidden="true"></span>
-    <div class="wrap">
-      <div class="section-head reveal">
-        <div class="section-head-main">
-          <span class="eyebrow">Дальше</span>
-          <h2 id="goalsHeading">Планы на паузе</h2>
-        </div>
-      </div>
-
-      <div class="goals-grid" id="goalsGrid"></div>
-
-      <div class="support-divider" aria-hidden="true"></div>
-
-      <div class="support-grid" id="supportGrid"></div>
-    </div>
-  </section>
-</main>
-
-<!-- FOOTER -->
-<footer class="site-footer">
-  <div class="wrap footer-inner">
-    <div class="footer-brand">
-      <img src="image.png" alt="" width="24" height="24">
-      <span>© 2026 D1LDONS TEAM</span>
-    </div>
-    <div class="footer-links">
-      <a href="#about">Команда</a>
-      <a href="#roster">Состав</a>
-      <a href="#gallery">Галерея</a>
-      <a href="https://t.me/DLST_Esport" target="_blank" rel="noopener">Telegram</a>
-    </div>
-  </div>
-</footer>
-
-<!-- BACK TO TOP -->
-<button class="back-to-top" id="backToTop" type="button" aria-label="Наверх">
-  <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
-</button>
-
-<script src="data.js?v=4.2"></script>
-<script src="plasma.js?v=3.6"></script>
-<script src="app.js?v=4.2"></script>
+  <noscript>
+    <p style="padding:24px;text-align:center;">
+      <a href="story/desktop.html" style="color:#ededed;">Открыть Desktop-версию</a> ·
+      <a href="story/mobile.html" style="color:#ededed;">Открыть Mobile-версию</a> ·
+      <a href="old.html" style="color:#a1a1a1;">Предыдущая версия</a>
+    </p>
+  </noscript>
 </body>
 </html>
